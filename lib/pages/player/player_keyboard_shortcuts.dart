@@ -7,6 +7,30 @@ import 'package:kazumi/utils/constants.dart';
 
 typedef PlayerShortcutAction = FutureOr<void> Function();
 
+// DPAD_CENTER is Select on Android, while many USB remotes send Enter.
+// Keep these bindings independent of the localized labels in shortcut settings.
+final _tvBindings = <LogicalKeyboardKey, String>{
+  LogicalKeyboardKey.select: 'playorpause',
+  LogicalKeyboardKey.enter: 'playorpause',
+  LogicalKeyboardKey.numpadEnter: 'playorpause',
+  LogicalKeyboardKey.gameButtonA: 'playorpause',
+  LogicalKeyboardKey.space: 'playorpause',
+  LogicalKeyboardKey.arrowLeft: 'rewind',
+  LogicalKeyboardKey.arrowRight: 'forward',
+  LogicalKeyboardKey.arrowUp: 'episodes',
+  LogicalKeyboardKey.arrowDown: 'controls',
+  LogicalKeyboardKey.contextMenu: 'controls',
+  LogicalKeyboardKey.escape: 'back',
+  LogicalKeyboardKey.gameButtonB: 'back',
+  LogicalKeyboardKey.mediaPlayPause: 'playorpause',
+  LogicalKeyboardKey.mediaPlay: 'play',
+  LogicalKeyboardKey.mediaPause: 'pause',
+  LogicalKeyboardKey.mediaRewind: 'rewind',
+  LogicalKeyboardKey.mediaFastForward: 'forward',
+  LogicalKeyboardKey.mediaTrackNext: 'next',
+  LogicalKeyboardKey.mediaTrackPrevious: 'prev',
+};
+
 class PlayerLongPressShortcutActions {
   const PlayerLongPressShortcutActions({
     required this.onRepeat,
@@ -31,6 +55,7 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
     this.longPressActions = const <String, PlayerLongPressShortcutActions>{},
     this.isBlocked,
     this.shortcuts,
+    this.tvMode = false,
   });
 
   final FocusNode focusScopeNode;
@@ -38,6 +63,7 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
   final Map<String, PlayerLongPressShortcutActions> longPressActions;
   final bool Function()? isBlocked;
   final Map<String, List<String>>? shortcuts;
+  final bool tvMode;
 
   @override
   State<PlayerKeyboardShortcuts> createState() =>
@@ -98,7 +124,8 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
     final keyLabel = event.logicalKey.keyLabel.isNotEmpty
         ? event.logicalKey.keyLabel
         : event.logicalKey.debugName ?? '';
-    final actionName = _findActionName(keyLabel);
+    final tvAction = widget.tvMode ? _tvBindings[event.logicalKey] : null;
+    final actionName = tvAction ?? _findActionName(keyLabel);
     if (actionName == null) {
       return KeyEventResult.ignored;
     }
@@ -119,7 +146,10 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
     if (event is KeyRepeatEvent) {
       final longPressActions = _activeLongPressKeys[event.logicalKey];
       if (longPressActions == null) {
-        return KeyEventResult.ignored;
+        // Holding OK should not toggle playback repeatedly or move focus.
+        return tvAction != null
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
       }
       _invokeAction(longPressActions.onRepeat);
       return KeyEventResult.handled;
@@ -139,6 +169,8 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
     }
 
     final primaryFocus = FocusManager.instance.primaryFocus;
+    // When a button or editor has focus its D-pad must remain navigable.
+    if (widget.tvMode) return primaryFocus == widget.focusScopeNode;
     if (primaryFocus == null ||
         (primaryFocus != widget.focusScopeNode &&
             !primaryFocus.ancestors.contains(widget.focusScopeNode))) {

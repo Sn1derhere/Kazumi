@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tv-armv7-${{ github.ref }}
+  group: tv-armv7-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   build:
@@ -46,6 +46,25 @@ jobs:
           name: Kazumi-TV-armeabi-v7a
           path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           if-no-files-found: error
+      - name: Allow hardware acceleration on the hosted runner
+        run: sudo chown "$USER" /dev/kvm
+      - name: Install ARMv7 APK and send D-pad keys on Android 11
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86
+          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1280x720
+          script: bash tool/tv-smoke.sh
+      - name: Save emulator screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TV-smoke
+          path: build/tv-smoke/
+          if-no-files-found: ignore
+          retention-days: 5
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 25

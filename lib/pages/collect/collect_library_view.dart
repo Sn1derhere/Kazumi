@@ -11,6 +11,7 @@ import 'package:kazumi/modules/collect/collect_layout.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/pages/collect/collect_library_query.dart';
+import 'package:kazumi/utils/tv.dart';
 
 part 'collect_library_card.dart';
 part 'collect_library_controls.dart';
@@ -70,7 +71,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
   @override
   void initState() {
     super.initState();
-    _selectedType.addListener(_libraryFocus.requestFocus);
+    if (!isTvBuild) _selectedType.addListener(_libraryFocus.requestFocus);
   }
 
   @override
@@ -164,7 +165,8 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
       },
       child: Focus(
         focusNode: _libraryFocus,
-        autofocus: true,
+        autofocus: !isTvBuild,
+        skipTraversal: isTvBuild,
         child: LayoutBuilder(builder: (context, constraints) {
           final compact = constraints.maxWidth < 600;
           final paged = mobile &&
@@ -335,7 +337,13 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
               EdgeInsets.symmetric(horizontal: 16)),
           constraints: const BoxConstraints(minHeight: 48),
           onChanged: _search,
-          onSubmitted: (_) => _libraryFocus.requestFocus(),
+          onSubmitted: (_) {
+            if (isTvBuild) {
+              _searchFocus.focusInDirection(TraversalDirection.down);
+            } else {
+              _libraryFocus.requestFocus();
+            }
+          },
         ),
       );
 

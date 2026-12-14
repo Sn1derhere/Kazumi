@@ -7,7 +7,9 @@ import 'package:kazumi/pages/onboarding/onboarding_step_layout.dart';
 import 'package:kazumi/services/logging/logger.dart';
 
 class DisclaimerStep extends StatefulWidget {
-  const DisclaimerStep({super.key});
+  const DisclaimerStep({super.key, this.controller});
+
+  final ScrollController? controller;
 
   @override
   State<DisclaimerStep> createState() => _DisclaimerStepState();
@@ -46,6 +48,7 @@ class _DisclaimerStepState extends State<DisclaimerStep> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return OnboardingStepLayout(
+      controller: widget.controller,
       leading: const OnboardingStepIcon(icon: Icons.waving_hand_rounded),
       title: '欢迎来到 Kazumi',
       child: TonalCard(

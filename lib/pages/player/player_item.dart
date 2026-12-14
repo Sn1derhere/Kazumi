@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:kazumi/bean/dialog/adaptive_bottom_sheet.dart';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
+import 'package:kazumi/pages/player/tv_player_controls.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/player/super_resolution_dialog.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
@@ -37,6 +39,7 @@ import 'package:saver_gallery/saver_gallery.dart';
 import 'package:kazumi/services/player/audio_controller.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/services/platform/player_menu_service.dart';
 
 class PlayerItem extends StatefulWidget {
@@ -357,7 +360,17 @@ class _PlayerItemState extends State<PlayerItem>
 
   void _initKeyboardActions() {
     keyboardActions = {
-      'playorpause': () => playerController.playOrPause(),
+      if (isTvBuild) ...{
+        'play': () => playerController.play(),
+        'pause': () => playerController.pause(),
+        'back': widget.onBackPressed,
+        'episodes': () => widget.onToggleSidePanel?.call(),
+        'controls': _showTvControls,
+      },
+      'playorpause': () {
+        if (isTvBuild) showVideoController();
+        return playerController.playOrPause();
+      },
       'forward': handleShortcutForwardDown,
       'rewind': handleShortcutRewind,
       'next': () => handlePreNextEpisode('next'),
@@ -382,6 +395,25 @@ class _PlayerItemState extends State<PlayerItem>
         onRelease: handleShortcutForwardUp,
       ),
     };
+  }
+
+  Future<void> _showTvControls() async {
+    final action = await showAdaptiveBottomSheet<String>(
+      context: context,
+      enableDrag: false,
+      builder: (_) => TvPlayerControls(
+        playing: playerController.playback.playing,
+        danmakuOn: playerController.danmaku.danmakuOn,
+        speed: playerController.playback.playerSpeed,
+        skipSeconds: playerController.playback.buttonSkipTime,
+        hasEpisodePanel: widget.onToggleSidePanel != null,
+      ),
+    );
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    widget.keyboardFocus.requestFocus();
+    if (action == null) return;
+    showVideoController();
+    await keyboardActions[action]?.call();
   }
 
   void _initPlayerMenu() {
@@ -427,6 +459,7 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   Future<void> handleShortcutRewind() async {
+    if (isTvBuild) showVideoController();
     try {
       await _seekWithPlayerTimer(
         () => playerController.seekBy(
@@ -439,6 +472,7 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   void handleShortcutForwardDown() {
+    if (isTvBuild) showVideoController();
     lastPlayerSpeed = playerController.playback.playerSpeed;
   }
 
@@ -491,8 +525,10 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   void _handleTap(PointerDeviceKind? pointerKind) {
+    if (isTvBuild) widget.keyboardFocus.requestFocus();
     if (shouldToggleControllerOnPrimaryTap(
-      isDesktop: isDesktop(),
+      isDesktop:
+          isDesktop() || (isTvBuild && pointerKind == PointerDeviceKind.mouse),
       pointerKind: pointerKind,
     )) {
       _toggleVideoController();
@@ -503,7 +539,8 @@ class _PlayerItemState extends State<PlayerItem>
 
   void _handleDoubleTap(PointerDeviceKind? pointerKind) {
     if (shouldToggleFullscreenOnDoubleTap(
-      isDesktop: isDesktop(),
+      isDesktop:
+          isDesktop() || (isTvBuild && pointerKind == PointerDeviceKind.mouse),
       isPip: videoPageController.isPip,
       pointerKind: pointerKind,
     )) {
@@ -1333,7 +1370,8 @@ class _PlayerItemState extends State<PlayerItem>
                   : SystemMouseCursors.basic,
               onHover: (PointerEvent pointerEvent) {
                 // Android taps can emit hover events.
-                if (isDesktop()) {
+                if (isDesktop() ||
+                    (isTvBuild && pointerEvent.kind == PointerDeviceKind.mouse)) {
                   if (pointerEvent.position.dy > 50 &&
                       pointerEvent.position.dy <
                           MediaQuery.of(context).size.height - 70) {
@@ -1359,10 +1397,12 @@ class _PlayerItemState extends State<PlayerItem>
                 child: SizedBox.expand(
                   child: Stack(alignment: Alignment.center, children: [
                     PlayerKeyboardShortcuts(
+                      tvMode: isTvBuild,
                       focusScopeNode: widget.keyboardFocus,
                       actions: keyboardActions,
                       longPressActions: keyboardLongPressActions,
-                      isBlocked: () => _openPlayerMenuCount > 0,
+                      isBlocked: () => _openPlayerMenuCount > 0 ||
+                          (isTvBuild && videoPageController.isPip),
                     ),
                     Center(
                       key: _videoSurfaceKey,

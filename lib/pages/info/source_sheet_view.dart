@@ -206,6 +206,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
+                      autofocus: isTvBuild && group == widget.groups.first,
                       borderRadius: BorderRadius.circular(16),
                       onTap: toggle,
                       child: ConstrainedBox(

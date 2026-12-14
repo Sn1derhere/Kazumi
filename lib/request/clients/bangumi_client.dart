@@ -56,7 +56,14 @@ class BangumiClient {
     CancelToken? cancelToken,
   }) async {
     final uri = Uri.parse(url);
-    final route = _route(uri, requiresAuth);
+    var route = _route(uri, requiresAuth);
+    // A fork without the mirror's signing credentials can still use the
+    // original public Bangumi endpoints for search and comments.
+    if (route == BangumiAcceleration.mirror &&
+        _isProtectedMirrorPath(method, uri.path) &&
+        bangumiMirrorCredentials.values.any((value) => value.isEmpty)) {
+      route = BangumiAcceleration.ech;
+    }
     try {
       final response = await DioFactory.bangumiDio.request(
         route == BangumiAcceleration.mirror

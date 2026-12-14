@@ -25,6 +25,7 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class InfoPage extends StatefulWidget {
   const InfoPage({
@@ -485,12 +486,20 @@ class _InfoPageState extends State<InfoPage>
           );
         }),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        tooltip: '开始观看',
-        onPressed: _startWatching,
-        label: const Text('开始观看'),
-        icon: const Icon(Icons.play_arrow_rounded),
-      ),
+      floatingActionButton: Observer(builder: (context) {
+        final needsRules =
+            widget.pluginsController.pluginList.isEmpty && isTvBuild;
+        final label = needsRules ? '添加规则' : '开始观看';
+        return FloatingActionButton.extended(
+          autofocus: isTvBuild,
+          tooltip: label,
+          onPressed: needsRules
+              ? () => context.pushNamed('/settings/plugin/shop')
+              : _startWatching,
+          label: Text(label),
+          icon: Icon(needsRules ? Icons.add_rounded : Icons.play_arrow_rounded),
+        );
+      }),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:kazumi/pages/video/episode_range_strip.dart';
 import 'package:kazumi/pages/video/episode_road_picker.dart';
 import 'package:kazumi/pages/video/player_panel_layout.dart';
 import 'package:kazumi/utils/episode_url.dart';
+import 'package:kazumi/utils/tv.dart';
 
 enum _EpisodeViewMode { grid, list }
 
@@ -613,6 +614,7 @@ class _EpisodeUtilityBar extends StatelessWidget {
             ),
           ),
           IconButton.filledTonal(
+            autofocus: isTvBuild && onLocate != null,
             tooltip: '定位当前集',
             onPressed: onLocate,
             style: IconButton.styleFrom(

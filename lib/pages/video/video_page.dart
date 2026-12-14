@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:canvas_danmaku/models/danmaku_content_item.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:mobx/mobx.dart' as mobx;
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
@@ -32,6 +33,7 @@ import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/utils/episode_url.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({
@@ -276,6 +278,28 @@ class _VideoPageState extends State<VideoPage>
 
   void _closeSidePanel() => _sidePanelKey.currentState?.close();
 
+  // The normal shortcut widget unmounts while the source is loading.
+  // Keep the episode picker reachable when a stream fails to start.
+  KeyEventResult _handleLoadingKey(FocusNode node, KeyEvent event) {
+    if (!node.hasPrimaryFocus ||
+        !playerController.playback.loading ||
+        videoPageController.isPip ||
+        !_route.isCurrent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
+        _sidePanelKey.currentState != null) {
+      if (event is KeyDownEvent) _toggleSidePanel();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape ||
+        event.logicalKey == LogicalKeyboardKey.gameButtonB) {
+      if (event is KeyDownEvent) _onBackPressed();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   // Only desktop PiP participates in local navigation.
   void _syncDesktopPipHistory(bool isPip) {
     if (!isDesktop()) return;
@@ -330,6 +354,7 @@ class _VideoPageState extends State<VideoPage>
                 child: Focus(
                   focusNode: keyboardFocus,
                   autofocus: true,
+                  onKeyEvent: isTvBuild ? _handleLoadingKey : null,
                   // Cleanup resets loading while the route is still visible.
                   child: _isExiting
                       ? const SizedBox.expand()
@@ -339,6 +364,7 @@ class _VideoPageState extends State<VideoPage>
               tabs: _buildTabBody(),
               sidePanel: VideoSidePanel(
                 key: _sidePanelKey,
+                tvMode: isTvBuild,
                 fullscreen: videoPageController.isFullscreen,
                 disableAnimations: disableAnimations,
                 onOpened: _revealCurrentEpisode,
@@ -524,6 +550,7 @@ class _VideoPageState extends State<VideoPage>
           onEpisodeSelected: (episode, road) {
             if (episode == videoPageController.selectedEpisode.episode &&
                 road == videoPageController.selectedEpisode.road) {
+              if (isTvBuild) _closeSidePanel();
               return;
             }
             _closeSidePanel();

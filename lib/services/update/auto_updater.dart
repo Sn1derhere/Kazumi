@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/utils/version.dart';
+import 'package:kazumi/utils/tv.dart';
 
 enum InstallationType {
   windowsMsix('MSIX'),
@@ -178,6 +179,7 @@ class AutoUpdater {
   }
 
   Future<void> autoCheckForUpdates() async {
+    if (isTvBuild) return;
     final autoUpdate = GStorage.getSetting(SettingsKeys.autoUpdate);
     if (!autoUpdate) return;
 
@@ -192,6 +194,10 @@ class AutoUpdater {
   }
 
   Future<void> manualCheckForUpdates() async {
+    if (isTvBuild) {
+      KazumiDialog.showToast(message: '电视版需手动安装新版 ARMv7 安装包');
+      return;
+    }
     try {
       final updateInfo = await checkForUpdates();
       if (updateInfo != null) {

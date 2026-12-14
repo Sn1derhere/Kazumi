@@ -6,6 +6,7 @@ import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
 import 'package:kazumi/pages/router.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class ScaffoldMenu extends StatefulWidget {
   const ScaffoldMenu({super.key, required this.location});
@@ -18,6 +19,8 @@ class ScaffoldMenu extends StatefulWidget {
 
 class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
   final _outletKey = GlobalKey<RouterOutletState>();
+  final _rail = FocusScopeNode(debugLabel: 'TV navigation rail');
+  final _content = FocusScopeNode(debugLabel: 'TV tab content');
   late int _selectedIndex = menu.indexForPath(widget.location);
   DateTime? _lastExitPromptAt;
 
@@ -45,6 +48,8 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
   @override
   void dispose() {
     rootRouteObserver.unsubscribe(this);
+    _rail.dispose();
+    _content.dispose();
     super.dispose();
   }
 
@@ -168,6 +173,41 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     );
   }
 
+  // The nested Navigator stops directional traversal at the edge of a tab.
+  // Keep up/down within the rail and restore each pane's previous selection.
+  Widget _tvPane(FocusScopeNode scope, Widget child) {
+    if (!isTvBuild) return child;
+    return FocusScope(
+      node: scope,
+      onKeyEvent: (node, event) {
+        if (event is KeyUpEvent) return KeyEventResult.ignored;
+        if (scope == _rail &&
+            event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          _content.requestFocus();
+          return KeyEventResult.handled;
+        }
+        if (scope != _content ||
+            event.logicalKey != LogicalKeyboardKey.arrowLeft) {
+          return KeyEventResult.ignored;
+        }
+        final focus = FocusManager.instance.primaryFocus;
+        final target = focus?.context;
+        if (focus == null ||
+            target == null ||
+            ModalRoute.of(target) is! PageRoute ||
+            target.widget is EditableText ||
+            target.findAncestorWidgetOfExactType<EditableText>() != null) {
+          return KeyEventResult.ignored;
+        }
+        if (!focus.focusInDirection(TraversalDirection.left)) {
+          _rail.requestFocus();
+        }
+        return KeyEventResult.handled;
+      },
+      child: child,
+    );
+  }
+
   Widget _sideMenu(BuildContext context, int selectedIndex) {
     const borderRadius = BorderRadius.only(
       topLeft: Radius.circular(16),
@@ -177,17 +217,22 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       body: Row(
         children: [
-          EmbeddedNativeControlArea(
+          _tvPane(_rail, EmbeddedNativeControlArea(
             child: NavigationRail(
               backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-              groupAlignment: 1,
+              groupAlignment: isTvBuild ? -1 : 1,
+              scrollable: isTvBuild,
               leading: FloatingActionButton(
+                autofocus: isTvBuild,
+                tooltip: '搜索',
                 elevation: 0,
                 heroTag: null,
                 onPressed: () => context.pushNamed('/search/'),
                 child: const Icon(Icons.search),
               ),
-              labelType: NavigationRailLabelType.selected,
+              labelType: isTvBuild
+                  ? NavigationRailLabelType.all
+                  : NavigationRailLabelType.selected,
               destinations: const <NavigationRailDestination>[
                 NavigationRailDestination(
                   selectedIcon: Icon(Icons.home),
@@ -213,8 +258,10 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
               selectedIndex: selectedIndex,
               onDestinationSelected: _selectDestination,
             ),
+          )),
+          Expanded(
+            child: _tvPane(_content, _outlet(context, borderRadius: borderRadius)),
           ),
-          Expanded(child: _outlet(context, borderRadius: borderRadius)),
         ],
       ),
     );

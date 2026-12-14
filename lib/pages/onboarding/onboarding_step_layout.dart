@@ -6,6 +6,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 class OnboardingStepLayout extends StatelessWidget {
   const OnboardingStepLayout({
     super.key,
+    this.controller,
     required this.leading,
     required this.title,
     this.subtitle,
@@ -15,6 +16,7 @@ class OnboardingStepLayout extends StatelessWidget {
 
   const OnboardingStepLayout.slivers({
     super.key,
+    this.controller,
     required this.leading,
     required this.title,
     this.subtitle,
@@ -23,6 +25,7 @@ class OnboardingStepLayout extends StatelessWidget {
         _child = null;
 
   final Widget leading;
+  final ScrollController? controller;
   final String title;
   final String? subtitle;
   final Widget? _child;
@@ -105,6 +108,7 @@ class OnboardingStepLayout extends StatelessWidget {
               MediaQuery.textScalerOf(context).scale(16) > 24;
           final content = _slivers ?? [SliverToBoxAdapter(child: _child!)];
           final scrollView = CustomScrollView(
+            controller: controller,
             key: PageStorageKey('onboarding-$title-$wide'),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [

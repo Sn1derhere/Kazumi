@@ -70,11 +70,13 @@ class _SearchSortMenu extends StatelessWidget {
 
 class _SearchResultGrid extends StatelessWidget {
   const _SearchResultGrid({
+    required this.firstResult,
     required this.items,
     required this.width,
     required this.showRating,
   });
 
+  final FocusNode firstResult;
   final List<BangumiItem> items;
   final double width;
   final bool showRating;
@@ -117,6 +119,7 @@ class _SearchResultGrid extends StatelessWidget {
               6),
       itemCount: items.length,
       itemBuilder: (_, index) => _SearchResultCard(
+          focusNode: index == 0 ? firstResult : null,
           item: items[index],
           showRating: showRating,
           titleHeight: titleHeight,
@@ -127,6 +130,7 @@ class _SearchResultGrid extends StatelessWidget {
 
 class _SearchResultCard extends StatelessWidget {
   const _SearchResultCard({
+    required this.focusNode,
     required this.item,
     required this.showRating,
     required this.titleHeight,
@@ -138,6 +142,7 @@ class _SearchResultCard extends StatelessWidget {
   static const metadataSpacing = 4.0;
   static const ratingIconSize = 14.0;
 
+  final FocusNode? focusNode;
   final BangumiItem item;
   final bool showRating;
   final double titleHeight;
@@ -153,6 +158,7 @@ class _SearchResultCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
+          focusNode: focusNode,
           onTap: () => context.pushNamed('/info/', arguments: item),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

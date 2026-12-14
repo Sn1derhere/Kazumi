@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kazumi/bean/widget/side_panel_transition.dart';
 
 class VideoSidePanel extends StatefulWidget {
@@ -9,12 +10,14 @@ class VideoSidePanel extends StatefulWidget {
     required this.fullscreen,
     required this.child,
     this.disableAnimations = false,
+    this.tvMode = false,
     this.onOpened,
     this.onClosed,
   });
 
   final bool fullscreen;
   final bool disableAnimations;
+  final bool tvMode;
   final Widget child;
   final VoidCallback? onOpened;
   final VoidCallback? onClosed;
@@ -25,6 +28,7 @@ class VideoSidePanel extends StatefulWidget {
 
 class VideoSidePanelState extends State<VideoSidePanel>
     with SingleTickerProviderStateMixin {
+  final _panelFocus = FocusScopeNode(debugLabel: 'Episode panel');
   late final AnimationController _animation = AnimationController(
     vsync: this,
     duration: SidePanelTransition.duration,
@@ -44,6 +48,15 @@ class VideoSidePanelState extends State<VideoSidePanel>
         _animation.value = 1;
       } else {
         _animation.forward();
+      }
+      if (widget.tvMode) {
+        // Request the scope even when another control on the same route has
+        // focus. Its preferred child can still be set by autofocus.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _isOpening && _panelFocus.context != null) {
+            _panelFocus.requestFocus();
+          }
+        });
       }
       widget.onOpened?.call();
     }
@@ -67,8 +80,30 @@ class VideoSidePanelState extends State<VideoSidePanel>
 
   @override
   void dispose() {
+    _panelFocus.dispose();
     _animation.dispose();
     super.dispose();
+  }
+
+  Widget _tvPanel() {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isOpening) close();
+      },
+      child: FocusScope(
+        node: _panelFocus,
+        onKeyEvent: (_, event) {
+          if (event.logicalKey != LogicalKeyboardKey.escape &&
+              event.logicalKey != LogicalKeyboardKey.gameButtonB) {
+            return KeyEventResult.ignored;
+          }
+          if (event is KeyDownEvent) close();
+          return KeyEventResult.handled;
+        },
+        child: widget.child,
+      ),
+    );
   }
 
   @override
@@ -121,7 +156,7 @@ class VideoSidePanelState extends State<VideoSidePanel>
                 context: context,
                 removeTop: true,
                 removeLeft: true,
-                child: SafeArea(child: widget.child),
+                child: SafeArea(child: widget.tvMode ? _tvPanel() : widget.child),
               ),
             ),
           ),

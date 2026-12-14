@@ -18,6 +18,7 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/date_time.dart';
 import 'package:kazumi/utils/search_parser.dart';
+import 'package:kazumi/utils/tv.dart';
 
 part 'search_filter_sheet.dart';
 part 'search_widgets.dart';
@@ -39,6 +40,8 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
+  final _searchButton = FocusNode(debugLabel: 'Submit search');
+  final _firstResult = FocusNode(debugLabel: 'First search result');
   final _scroll = ScrollController();
   // Preserve the input subtree when the header moves in or out of the scroll view.
   final _searchHeaderKey = GlobalKey();
@@ -64,6 +67,8 @@ class _SearchPageState extends State<SearchPage> {
   void dispose() {
     _input.dispose();
     _inputFocus.dispose();
+    _searchButton.dispose();
+    _firstResult.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -78,12 +83,27 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _submit(String value) async {
     final filters = SearchParser(value).toFilterState();
     final query = SearchParser.fromFilterState(filters);
-    _inputFocus.unfocus();
+    if (isTvBuild) {
+      _searchButton.requestFocus();
+    } else {
+      _inputFocus.unfocus();
+    }
     _writeInput(query);
     setState(() => _submittedQuery = query);
     final request = _controller.searchBangumi(query, type: 'init');
     if (_scroll.hasClients) _scroll.jumpTo(0);
     await request;
+    if (!isTvBuild || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Leave focus alone if the user has started a new search or moved on.
+      if (!mounted || _submittedQuery != query || !_searchButton.hasFocus) {
+        return;
+      }
+      final result = _firstResult.context;
+      if (result == null) return;
+      _firstResult.requestFocus();
+      Scrollable.ensureVisible(result, alignment: 0.5);
+    });
   }
 
   Future<void> _applyFilters(SearchFilterState filters) =>
@@ -139,6 +159,7 @@ class _SearchPageState extends State<SearchPage> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _input,
       builder: (context, value, child) => SearchBar(
+        autoFocus: isTvBuild && widget.initialQuery.isEmpty && !_hasSearched,
         controller: _input,
         focusNode: _inputFocus,
         hintText: '搜索番剧名称',
@@ -149,6 +170,7 @@ class _SearchPageState extends State<SearchPage> {
         padding:
             const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
         leading: IconButton(
+          focusNode: _searchButton,
           tooltip: '搜索',
           onPressed: () => _submit(_input.text),
           icon: const Icon(Icons.search_rounded),
@@ -337,6 +359,7 @@ class _SearchPageState extends State<SearchPage> {
         ))
       else
         _SearchResultGrid(
+          firstResult: _firstResult,
           items: items,
           width: width,
           showRating: GStorage.getSetting(SettingsKeys.showRating),

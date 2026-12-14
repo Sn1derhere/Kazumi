@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
@@ -15,6 +16,7 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/update/startup_update_check.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
@@ -43,9 +45,12 @@ enum _OnboardingStep {
 
 class _OnboardingPageState extends State<OnboardingPage> {
   final _pageController = PageController();
+  final _terms = ScrollController();
+  final _continue = FocusNode(debugLabel: 'Continue onboarding');
+  final _content = FocusNode(skipTraversal: true, canRequestFocus: false);
   final _steps = [
     _OnboardingStep.welcome,
-    if (Platform.isAndroid) _OnboardingStep.updates,
+    if (Platform.isAndroid && !isTvBuild) _OnboardingStep.updates,
     _OnboardingStep.mirrors,
     _OnboardingStep.rules,
   ];
@@ -65,28 +70,31 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   void dispose() {
+    _terms.dispose();
+    _continue.dispose();
+    _content.dispose();
     _pageController.dispose();
     super.dispose();
   }
 
   Widget _buildStep(_OnboardingStep step) => switch (step) {
-        _OnboardingStep.welcome => const DisclaimerStep(),
-        _OnboardingStep.updates => UpdateSourceStep(
-            useGithubUpdate: _useGithubUpdate,
-            onChanged: (value) {
-              setState(() => _useGithubUpdate = value);
-              unawaited(GStorage.putSetting(SettingsKeys.autoUpdate, value));
-            },
-          ),
-        _OnboardingStep.mirrors => const MirrorSettingsStep(),
-        _OnboardingStep.rules => PluginShopStep(controller: _pluginsController),
-      };
+    _OnboardingStep.welcome => DisclaimerStep(controller: isTvBuild ? _terms : null),
+    _OnboardingStep.updates => UpdateSourceStep(
+      useGithubUpdate: _useGithubUpdate,
+      onChanged: (value) {
+        setState(() => _useGithubUpdate = value);
+        unawaited(GStorage.putSetting(SettingsKeys.autoUpdate, value));
+      },
+    ),
+    _OnboardingStep.mirrors => const MirrorSettingsStep(),
+    _OnboardingStep.rules => PluginShopStep(controller: _pluginsController),
+  };
 
   String get _primaryLabel => !_agreed
       ? '同意并继续'
       : _isLastStep
-          ? '开始使用'
-          : '继续';
+      ? '开始使用'
+      : '继续';
 
   Future<void> _navigate({required bool forward}) async {
     if (_busy || (!forward && _currentIndex == 0)) return;
@@ -104,7 +112,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _goToPage(int index) async {
-    FocusManager.instance.primaryFocus?.unfocus();
+    if (isTvBuild) {
+      _continue.requestFocus();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _pageController.jumpToPage(index);
     } else {
@@ -114,6 +126,39 @@ class _OnboardingPageState extends State<OnboardingPage> {
         curve: Curves.easeInOutCubicEmphasized,
       );
     }
+  }
+
+  KeyEventResult _onRemoteKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent || _busy) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (_content.hasFocus && key == LogicalKeyboardKey.arrowRight) {
+      // The rules list can be very long. Always offer a direct way out.
+      _continue.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (_currentIndex == 0 &&
+        _terms.hasClients &&
+        (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
+      final position = _terms.position;
+      final delta = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      _terms.jumpTo(
+        (position.pixels + delta * position.viewportDimension * 0.7)
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble(),
+      );
+      return KeyEventResult.handled;
+    }
+    if (_continue.hasFocus && key == LogicalKeyboardKey.arrowUp) {
+      final first = _content.traversalDescendants
+          .where((node) => node is! FocusScopeNode)
+          .firstOrNull;
+      if (first != null && first.context != null) {
+        first.requestFocus();
+        Scrollable.ensureVisible(first.context!, alignment: 0.2);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
   }
 
   Future<void> _finish() async {
@@ -127,102 +172,127 @@ class _OnboardingPageState extends State<OnboardingPage> {
     await GStorage.putSetting(SettingsKeys.onboardingCompleted, true);
     if (!mounted) return;
     final myController = widget.myController;
-    unawaited(runStartupUpdateCheck(
-      isEnabled: () => GStorage.getSetting(SettingsKeys.autoUpdate),
-      checkForUpdate: () => myController.checkUpdate(type: 'auto'),
-    ));
+    unawaited(
+      runStartupUpdateCheck(
+        isEnabled: () => GStorage.getSetting(SettingsKeys.autoUpdate),
+        checkForUpdate: () => myController.checkUpdate(type: 'auto'),
+      ),
+    );
     context.navigate(GStorage.getSetting(SettingsKeys.defaultStartupPage));
   }
 
   Widget _buildBottomBar(BuildContext context) {
     final theme = Theme.of(context);
-    return LayoutBuilder(builder: (context, constraints) {
-      final stacked = constraints.maxWidth < 320 ||
-          MediaQuery.textScalerOf(context).scale(16) > 24;
-      final secondary = TextButton(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(88, 56),
-          foregroundColor: theme.colorScheme.onSurfaceVariant,
-        ),
-        onPressed:
-            _currentIndex == 0 ? AppExit.quit : () => _navigate(forward: false),
-        child: Text(_currentIndex == 0 ? '退出' : '上一步'),
-      );
-      final primary = FilledButton.icon(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(176, 56),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          textStyle: theme.textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        onPressed: () => _navigate(forward: true),
-        iconAlignment: IconAlignment.end,
-        icon: Icon(
-            _isLastStep ? Icons.check_rounded : Icons.arrow_forward_rounded),
-        label: Text(_primaryLabel),
-      );
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: stacked
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [primary, const SizedBox(height: 4), secondary],
-              )
-            : Row(children: [
-                secondary,
-                const SizedBox(width: 16),
-                const Spacer(),
-                primary,
-              ]),
-      );
-    });
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            constraints.maxWidth < 320 || MediaQuery.textScalerOf(context).scale(16) > 24;
+        final secondary = TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(88, 56),
+            foregroundColor: theme.colorScheme.onSurfaceVariant,
+          ),
+          onPressed: _currentIndex == 0 ? AppExit.quit : () => _navigate(forward: false),
+          child: Text(_currentIndex == 0 ? '退出' : '上一步'),
+        );
+        final primary = FilledButton.icon(
+          focusNode: _continue,
+          autofocus: isTvBuild,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(176, 56),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          onPressed: () => _navigate(forward: true),
+          iconAlignment: IconAlignment.end,
+          icon: Icon(_isLastStep ? Icons.check_rounded : Icons.arrow_forward_rounded),
+          label: Text(_primaryLabel),
+        );
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: stacked
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [primary, const SizedBox(height: 4), secondary],
+                )
+              : Row(
+                  children: [
+                    secondary,
+                    const SizedBox(width: 16),
+                    if (isTvBuild && constraints.maxWidth > 540)
+                      Expanded(
+                        child: Text(
+                          _currentIndex == 0
+                              ? '↑ ↓ 阅读使用约定'
+                              : _isLastStep
+                              ? '↑ 进入列表，确认添加，→ 返回开始使用'
+                              : '↑ 调整设置，→ 返回继续',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    primary,
+                  ],
+                ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (bool didPop, Object? result) {
-          if (!didPop) unawaited(_navigate(forward: false));
-        },
-        child: Scaffold(
-          appBar: const SysAppBar(),
-          body: SafeArea(
-            top: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1184),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal:
-                          MediaQuery.sizeOf(context).width < 600 ? 20 : 32),
-                  child: Column(
-                    children: [
-                      _OnboardingProgress(
-                        labels: _steps.map((step) => step.label).toList(),
-                        currentIndex: _currentIndex,
-                      ),
-                      Expanded(
+    canPop: false,
+    onPopInvokedWithResult: (bool didPop, Object? result) {
+      if (!didPop) unawaited(_navigate(forward: false));
+    },
+    child: Focus(
+      canRequestFocus: false,
+      onKeyEvent: isTvBuild ? _onRemoteKey : null,
+      child: Scaffold(
+        appBar: const SysAppBar(),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1184),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: MediaQuery.sizeOf(context).width < 600 ? 20 : 32,
+                ),
+                child: Column(
+                  children: [
+                    _OnboardingProgress(
+                      labels: _steps.map((step) => step.label).toList(),
+                      currentIndex: _currentIndex,
+                    ),
+                    Expanded(
+                      child: Focus(
+                        focusNode: _content,
+                        canRequestFocus: false,
+                        skipTraversal: true,
                         child: PageView(
                           controller: _pageController,
-                          physics: _agreed
-                              ? null
-                              : const NeverScrollableScrollPhysics(),
+                          physics: _agreed ? null : const NeverScrollableScrollPhysics(),
                           onPageChanged: (index) {
                             setState(() => _currentIndex = index);
                           },
                           children: _steps.map(_buildStep).toList(),
                         ),
                       ),
-                      _buildBottomBar(context),
-                    ],
-                  ),
+                    ),
+                    _buildBottomBar(context),
+                  ],
                 ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _SkipRulesDialog extends StatelessWidget {
@@ -230,32 +300,27 @@ class _SkipRulesDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        scrollable: true,
-        constraints: const BoxConstraints(maxWidth: 560),
-        icon: const Icon(Icons.warning_amber_rounded),
-        title: const Text('暂不添加规则？'),
-        content: const Text(
-          '没有规则时无法搜索和播放番剧。之后也可以在规则管理中添加。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('仍然继续'),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('返回添加'),
-          ),
-        ],
-      );
+    scrollable: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    icon: const Icon(Icons.warning_amber_rounded),
+    title: const Text('暂不添加规则？'),
+    content: const Text('没有规则时无法搜索和播放番剧。之后也可以在规则管理中添加。'),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(true),
+        child: const Text('仍然继续'),
+      ),
+      FilledButton(
+        autofocus: true,
+        onPressed: () => Navigator.of(context).pop(false),
+        child: const Text('返回添加'),
+      ),
+    ],
+  );
 }
 
 class _OnboardingProgress extends StatelessWidget {
-  const _OnboardingProgress({
-    required this.labels,
-    required this.currentIndex,
-  });
+  const _OnboardingProgress({required this.labels, required this.currentIndex});
 
   final List<String> labels;
   final int currentIndex;
@@ -265,45 +330,55 @@ class _OnboardingProgress extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Semantics(
-      label:
-          '第 ${currentIndex + 1} 步，共 ${labels.length} 步，${labels[currentIndex]}',
+      label: '第 ${currentIndex + 1} 步，共 ${labels.length} 步，${labels[currentIndex]}',
       liveRegion: true,
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 12),
           child: Column(
             children: [
-              Row(children: [
-                Expanded(
-                  child: Text(labels[currentIndex],
-                      style: theme.textTheme.labelLarge?.copyWith(
-                          color: colors.primary, fontWeight: FontWeight.w700)),
-                ),
-                Text('${currentIndex + 1} / ${labels.length}',
-                    style: theme.textTheme.labelLarge
-                        ?.copyWith(color: colors.onSurfaceVariant)),
-              ]),
-              const SizedBox(height: 12),
-              Row(children: [
-                for (var i = 0; i < labels.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
+              Row(
+                children: [
                   Expanded(
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 250),
-                      curve: Curves.easeInOutCubicEmphasized,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: i <= currentIndex
-                            ? colors.primary
-                            : colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(3),
+                    child: Text(
+                      labels[currentIndex],
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
+                  Text(
+                    '${currentIndex + 1} / ${labels.length}',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
                 ],
-              ]),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (var i = 0; i < labels.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 250),
+                        curve: Curves.easeInOutCubicEmphasized,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: i <= currentIndex
+                              ? colors.primary
+                              : colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
         ),
