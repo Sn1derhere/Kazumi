@@ -1,0 +1,62 @@
+name: Kazumi TV ARMv7
+on:
+  push:
+    branches: [tv-armv7]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-armv7-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build 32-bit Android TV APK
+        run: flutter build apk --release --target-platform android-arm --split-per-abi
+      - name: Inspect ARM libraries and TV entry point
+        run: |
+          apk=build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          unzip -Z1 "$apk" | grep '^lib/'
+          for lib in libapp libflutter libmpv; do
+            unzip -p "$apk" "lib/armeabi-v7a/$lib.so" > "$RUNNER_TEMP/$lib.so"
+            readelf -h "$RUNNER_TEMP/$lib.so" | grep 'Class:.*ELF32'
+            readelf -h "$RUNNER_TEMP/$lib.so" | grep 'Machine:.*ARM'
+          done
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep 'android.intent.category.LEANBACK_LAUNCHER' "$RUNNER_TEMP/manifest.txt"
+          test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/ {print $2}' | sort -u)" = armeabi-v7a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kazumi-TV-armeabi-v7a
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          if-no-files-found: error
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test --dart-define=KAZUMI_TV=true
