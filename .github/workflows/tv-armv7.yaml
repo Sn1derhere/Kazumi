@@ -105,3 +105,57 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test --dart-define=KAZUMI_TV=true
+  playback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Keep the local test source and telemetry out of the distributable APK.
+      - uses: actions/cache/restore@v4
+        id: fixture
+        with:
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          key: tv-lab-3.50.3-${{ hashFiles('android/**', 'lib/**', 'assets/**', 'packages/**', 'pubspec.*', 'tool/playback-lab/main.dart') }}
+      - uses: actions/setup-java@v4
+        if: steps.fixture.outputs.cache-hit != 'true'
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: subosito/flutter-action@v2
+        if: steps.fixture.outputs.cache-hit != 'true'
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Compile the isolated player test entrypoint
+        if: steps.fixture.outputs.cache-hit != 'true'
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm --split-per-abi -t tool/playback-lab/main.dart
+      - uses: actions/cache/save@v4
+        if: steps.fixture.outputs.cache-hit != 'true'
+        with:
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          key: ${{ steps.fixture.outputs.cache-primary-key }}
+      - name: Prepare emulator and silent test video tools
+        run: |
+          sudo chown "$USER" /dev/kvm
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Check local rule, WebView, player, remote and cold resume
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86
+          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1280x720
+          script: python3 tool/playback-lab/run.py --episodes
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TV-playback
+          path: build/tv-playback/
+          if-no-files-found: ignore
+          retention-days: 5
