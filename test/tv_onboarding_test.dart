@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:kazumi/modules/plugin/plugin_http_module.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/onboarding/onboarding_page.dart';
+import 'package:kazumi/pages/onboarding/steps/disclaimer_step.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -63,8 +65,17 @@ void main() {
             Plugin.fromJson({'name': name, 'version': '1.0'}),
         pluginJsonWriter: (_) async {},
       );
-      await tester.runAsync(
-        () => rootBundle.loadString('assets/statements/statements.txt'),
+      const path = 'assets/statements/statements.txt';
+      final text = await tester.runAsync(() => File(path).readAsBytes());
+      rootBundle.evict(path);
+      tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+        'flutter/assets',
+        (data) async {
+          if (data == null || utf8.decode(data.buffer.asUint8List()) != path) {
+            return null;
+          }
+          return ByteData.sublistView(text!);
+        },
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -94,7 +105,15 @@ void main() {
 
       await settle();
       expect(primaryFocus?.debugLabel, 'Continue onboarding');
+      final terms = tester
+          .widget<DisclaimerStep>(find.byType(DisclaimerStep))
+          .controller!;
+      expect(terms.position.maxScrollExtent, greaterThan(0));
+      expect(terms.offset, 0);
       await key(LogicalKeyboardKey.arrowDown);
+      expect(terms.offset, greaterThan(0));
+      await key(LogicalKeyboardKey.arrowUp);
+      expect(terms.offset, 0);
       await key(LogicalKeyboardKey.select);
       expect(find.text('继续'), findsOneWidget);
       await key(LogicalKeyboardKey.arrowUp);

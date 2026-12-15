@@ -176,6 +176,10 @@ class Lab:
         if state["history"] != saved:
             raise AssertionError(f"Expected persisted progress {saved}, got {state['history']}")
         time.sleep(1.5)
+        # Leave Android's initial touch mode, then move from the source
+        # header to its only result. Further Down events stay on this row.
+        self.key("DPAD_DOWN")
+        time.sleep(0.5)
         self.key("DPAD_DOWN")
         time.sleep(0.6)
         self.shot("07-reopened" if saved else "01-source")
@@ -185,6 +189,34 @@ class Lab:
                   and s["episode"] == 1 and s["url"].endswith("/card1.mp4")
                   and s["offset"] == saved // 1000
                   and saved + 800 <= s["position"] <= saved + 7000, 55)
+
+    def change_rate(self, speed_up):
+        self.key("DPAD_DOWN")
+        time.sleep(1.5)
+        self.shot("11-speed" if speed_up else "12-restore")
+        for key in ["DPAD_DOWN", "DPAD_DOWN"] + (["DPAD_RIGHT"] if speed_up else []):
+            self.key(key)
+            time.sleep(0.4)
+        self.key("DPAD_CENTER")
+        # Compare media time with elapsed time, independently of the menu label.
+        # Fit the slope over several 500 ms updates to smooth log sampling jitter.
+        time.sleep(1.5)
+        points = []
+        for _ in range(17):
+            before = time.monotonic()
+            state = self.sample()
+            if not state or not state["playing"] or state["episode"] != 2:
+                raise AssertionError(f"Lost playback during speed check: {state}")
+            points.append(((before + time.monotonic()) / 2, state["position"] / 1000))
+            time.sleep(0.5)
+        mean_time = sum(t for t, _ in points) / len(points)
+        rate = sum((t - mean_time) * pos for t, pos in points) / sum(
+            (t - mean_time) ** 2 for t, _ in points)
+        expected = 1.25 if speed_up else 1.0
+        self.samples.append({"step": "Speed", "expected": expected, "measured": rate})
+        print(f"Requested {expected}x, measured {rate:.3f}x", flush=True)
+        if abs(rate - expected) > 0.11:
+            raise AssertionError("Playback speed did not follow the remote control")
 
     def exercise(self, episodes):
         self.launch()
@@ -227,6 +259,8 @@ class Lab:
                       and s["url"].endswith("/card2.mp4") and s["offset"] == 0
                       and 700 <= s["position"] <= 7000, 45)
             self.shot("10-next-episode", "r")
+            self.change_rate(True)
+            self.change_rate(False)
 
 
 def main():

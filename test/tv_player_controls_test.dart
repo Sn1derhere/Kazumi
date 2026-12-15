@@ -159,5 +159,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(events, ['next']);
     expect(player.hasPrimaryFocus, isTrue);
+    // Traverse the bottom row with the D-pad. The player must never treat
+    // these moves as seeks or episode changes while the dialog is open.
+    for (final target in ['speedup', 'speed1', 'speeddown']) {
+      for (final key in [
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        if (target == 'speedup') LogicalKeyboardKey.arrowRight,
+        if (target == 'speeddown') LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.select,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+      expect(events.last, target);
+      expect(player.hasPrimaryFocus, isTrue);
+    }
+    expect(events, ['next', 'speedup', 'speed1', 'speeddown']);
   });
 }

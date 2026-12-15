@@ -5,6 +5,7 @@ set -euo pipefail
 out=build/tv-smoke
 mkdir -p "$out"
 app=com.sn1derhere.kazumi.tv
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell getprop ro.product.cpu.abilist
 adb shell wm density 213
 adb shell input keyevent KEYCODE_WAKEUP
@@ -33,6 +34,9 @@ capture() {
   grep -F "$app/" "$out/$2.activity"
 }
 capture 14 welcome
+# The first D-pad event can leave Android touch mode without reaching Flutter.
+adb shell input keyevent KEYCODE_DPAD_DOWN
+sleep 1
 adb shell input keyevent KEYCODE_DPAD_DOWN
 capture 1 terms
 adb shell input keyevent KEYCODE_DPAD_CENTER
@@ -47,10 +51,33 @@ adb shell input keyevent KEYCODE_DPAD_DOWN
 capture 2 list
 adb shell input keyevent KEYCODE_BACK
 capture 2 back
+# Move back through the wizard and explicitly choose to continue with no
+# external rule installed. The fixture tests rule installation independently.
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 2
+adb shell input keyevent KEYCODE_DPAD_CENTER
+capture 2 skip
+adb shell input keyevent KEYCODE_DPAD_LEFT
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER
+capture 9 home
+adb shell input keyevent KEYCODE_DPAD_LEFT
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_UP
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER
+capture 3 search
+adb shell input text Doraemon
+sleep 1
+adb shell input keyevent KEYCODE_ENTER
+capture 10 results
 for category in LEANBACK_LAUNCHER LAUNCHER; do
   grep -F "$component" "$out/$category.txt"
 done
-if cmp -s "$out/welcome.png" "$out/settings.png"; then
-  echo 'D-pad did not change the screen'
-  exit 1
-fi
+for pair in 'welcome terms' 'terms settings' 'list back' 'home search' 'search results'; do
+  read -r before after <<< "$pair"
+  if cmp -s "$out/$before.png" "$out/$after.png"; then
+    echo "Screen did not change from $before to $after"
+    exit 1
+  fi
+done
