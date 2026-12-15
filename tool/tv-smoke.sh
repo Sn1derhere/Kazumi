@@ -80,12 +80,8 @@ print("Search button outline pixels:", count)
 sys.exit(0 if count > 180 else 1)
 PY
 }
-for move in LEFT LEFT UP DOWN DOWN LEFT LEFT UP UP UP UP; do
-  if on_search_button; then break; fi
-  adb shell input keyevent "KEYCODE_DPAD_$move"
-  step=$((${step:-0}+1))
-  capture 1 "rail-$step-$move"
-done
+adb shell input keyevent KEYCODE_DPAD_LEFT
+capture 1 rail
 on_search_button
 adb shell input keyevent KEYCODE_DPAD_CENTER
 capture 3 search

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/tv_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,10 +65,15 @@ void main() {
               child: (context, state) => Scaffold(
                 body: Row(
                   children: [
-                    TextButton(
-                      focusNode: f1,
-                      onPressed: () {},
-                      child: const Text('A'),
+                    KazumiMenuButton(
+                      menuChildren: [
+                        KazumiMenuItem(label: 'Filter', onPressed: () {}),
+                      ],
+                      builder: (_, toggle) => TextButton(
+                        focusNode: f1,
+                        onPressed: toggle,
+                        child: const Text('A'),
+                      ),
                     ),
                     TextButton(
                       focusNode: f2,
@@ -121,6 +127,12 @@ void main() {
     expect(find.byKey(const ValueKey('tv-focus-ring')), findsOneWidget);
     await press(LogicalKeyboardKey.arrowLeft);
     expect(f1.hasPrimaryFocus, isFalse);
+    expect(
+      primaryFocus!.context!
+          .findAncestorWidgetOfExactType<FloatingActionButton>()
+          ?.tooltip,
+      '搜索',
+    );
     expect(
       primaryFocus!.context!.findAncestorWidgetOfExactType<NavigationRail>(),
       isNotNull,

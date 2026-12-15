@@ -173,10 +173,44 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     );
   }
 
+  bool _moveLeft() {
+    final focus = FocusManager.instance.primaryFocus;
+    final target = focus?.context;
+    if (focus == null ||
+        target == null ||
+        ModalRoute.of(target) is! PageRoute ||
+        MenuController.maybeOf(target)?.isOpen == true ||
+        target.widget is EditableText ||
+        target.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return false;
+    }
+    if (!focus.focusInDirection(TraversalDirection.left)) {
+      _rail.requestFocus();
+    }
+    return true;
+  }
+
   // The nested Navigator stops directional traversal at the edge of a tab.
   // Keep up/down within the rail and restore each pane's previous selection.
   Widget _tvPane(FocusScopeNode scope, Widget child) {
     if (!isTvBuild) return child;
+    if (scope == _content) {
+      // A closed MenuAnchor (e.g. the home category picker) translates
+      // arrow keys to intents before the outer FocusScope gets a key event.
+      child = Actions(
+        actions: {
+          DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+            onInvoke: (intent) {
+              if (intent.direction != TraversalDirection.left || !_moveLeft()) {
+                primaryFocus?.focusInDirection(intent.direction);
+              }
+              return null;
+            },
+          ),
+        },
+        child: child,
+      );
+    }
     return FocusScope(
       node: scope,
       onKeyEvent: (node, event) {
@@ -186,23 +220,12 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
           _content.requestFocus();
           return KeyEventResult.handled;
         }
-        if (scope != _content ||
-            event.logicalKey != LogicalKeyboardKey.arrowLeft) {
-          return KeyEventResult.ignored;
+        if (scope == _content &&
+            event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+            _moveLeft()) {
+          return KeyEventResult.handled;
         }
-        final focus = FocusManager.instance.primaryFocus;
-        final target = focus?.context;
-        if (focus == null ||
-            target == null ||
-            ModalRoute.of(target) is! PageRoute ||
-            target.widget is EditableText ||
-            target.findAncestorWidgetOfExactType<EditableText>() != null) {
-          return KeyEventResult.ignored;
-        }
-        if (!focus.focusInDirection(TraversalDirection.left)) {
-          _rail.requestFocus();
-        }
-        return KeyEventResult.handled;
+        return KeyEventResult.ignored;
       },
       child: child,
     );
