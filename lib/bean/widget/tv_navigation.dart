@@ -119,7 +119,7 @@ class _TvNavigationState extends State<TvNavigation> {
       box.getTransformTo(root),
       Offset.zero & box.size,
     );
-    final visible = rect.inflate(2).intersect((Offset.zero & root.size).deflate(1));
+    final visible = rect.inflate(5).intersect((Offset.zero & root.size).deflate(1));
     _bounds.value = visible.isFinite && !visible.isEmpty ? visible : null;
   }
 
@@ -135,18 +135,19 @@ class _TvNavigationState extends State<TvNavigation> {
             : Positioned.fromRect(
                 rect: rect,
                 child: IgnorePointer(
-                  child: DecoratedBox(
+                  // A zero-blur outer BoxShadow can fill the entire button on
+                  // Android. Two hollow borders keep the label untouched.
+                  child: Container(
                     key: const ValueKey('tv-focus-ring'),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: const Color(0xFF55FFDC), width: 3.5),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0xCC061318),
-                          spreadRadius: 2,
-                          blurStyle: BlurStyle.outer,
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: const Color(0xFF061318), width: 2),
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: const Color(0xFF55FFDC), width: 3),
+                      ),
                     ),
                   ),
                 ),

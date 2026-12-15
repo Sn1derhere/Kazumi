@@ -49,6 +49,7 @@ class EpisodeSelectionPanel extends StatefulWidget {
 class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
     with KazumiDialogOwner {
   final _scrollController = ScrollController();
+  final _currentTile = FocusNode(debugLabel: 'Current episode');
   final _rangeStripKey = GlobalKey<EpisodeRangeStripState>();
   late final _observerController =
       SliverObserverController(controller: _scrollController)
@@ -204,7 +205,47 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
     setState(() => _userViewMode = mode);
   }
 
+  // Default directional traversal may land on a cached row underneath the
+  // pinned range strip. Center episode targets in the unobstructed viewport.
+  late final _tvTraversal = ReadingOrderTraversalPolicy(
+    requestFocusCallback: (
+      node, {
+      alignmentPolicy,
+      alignment,
+      duration,
+      curve,
+    }) {
+      final target = node.context!;
+      final episode =
+          target.findAncestorWidgetOfExactType<_EpisodeGridTile>() != null ||
+          target.findAncestorWidgetOfExactType<SplitListOptionRow>() != null;
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        node,
+        alignmentPolicy:
+            episode ? ScrollPositionAlignmentPolicy.explicit : alignmentPolicy,
+        alignment: episode ? 0.5 : alignment,
+        duration: duration,
+        curve: curve,
+      );
+    },
+  );
+
+  // Both grid buttons and list rows provide their own Material activation.
+  // Mark the selected tile without adding an extra stop to D-pad traversal.
+  Widget _markCurrent(bool selected, Widget child) {
+    if (!isTvBuild || !selected) return child;
+    return Focus(focusNode: _currentTile, canRequestFocus: false, child: child);
+  }
+
   Future<void> revealCurrentEpisode() async {
+    await _scrollToCurrentEpisode();
+    if (!isTvBuild || !mounted || !_canLocate) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !FocusScope.of(context).hasFocus) return;
+    _currentTile.traversalDescendants.firstOrNull?.requestFocus();
+  }
+
+  Future<void> _scrollToCurrentEpisode() async {
     if (!_canLocate) return;
     final targetRoad = widget.selectedRoad;
     final ranges = EpisodeRanges(widget.roads[targetRoad].data.length);
@@ -267,6 +308,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
 
   @override
   void dispose() {
+    _currentTile.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -294,7 +336,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
               _pinnedHeaderHeight(context, hasRanges: ranges.hasRanges);
           final rangeStripHeight = _rangeStripHeight(context);
 
-          return SliverViewObserver(
+          final scrollView = SliverViewObserver(
             controller: _observerController,
             sliverContexts: () => [
               if (_episodeSliverContext != null &&
@@ -424,6 +466,8 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
               ),
             ),
           );
+          if (!isTvBuild) return scrollView;
+          return FocusTraversalGroup(policy: _tvTraversal, child: scrollView);
         },
       ),
     );
@@ -458,7 +502,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
           final name = _episodeLabel(road, episode);
           final selected = _visibleRoad == widget.selectedRoad &&
               episode == widget.selectedEpisode;
-          return _EpisodeGridTile(
+          final tile = _EpisodeGridTile(
             key: ValueKey('grid-ep-$_visibleRoad-$episode'),
             name: name,
             height: tileHeight,
@@ -467,6 +511,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
             download: widget.downloads[episodeUrlKey(road.data[episode - 1])],
             onTap: () => widget.onEpisodeSelected(episode, _visibleRoad),
           );
+          return _markCurrent(selected, tile);
         },
         childCount: itemCount,
       ),
@@ -494,7 +539,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
         final downloadLabel = _downloadStatusLabel(status, download);
 
         final last = index == itemCount - 1;
-        return Padding(
+        final tile = Padding(
           padding: EdgeInsets.only(bottom: last ? 0 : splitListRowGap),
           child: SplitListOptionRow(
             key: ValueKey('list-ep-$_visibleRoad-$episode'),
@@ -515,6 +560,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
             onTap: () => widget.onEpisodeSelected(episode, _visibleRoad),
           ),
         );
+        return _markCurrent(selected, tile);
       },
     );
   }

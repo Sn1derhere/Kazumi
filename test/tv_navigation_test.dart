@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:kazumi/bean/widget/tv_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,42 @@ import 'package:kazumi/utils/tv.dart';
 
 void main() {
   if (!isTvBuild) return;
+  testWidgets('TV outline leaves the focused content fully visible', (
+    tester,
+  ) async {
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: RepaintBoundary(
+          key: boundary,
+          child: const TvNavigation(
+            child: Center(
+              child: Focus(
+                autofocus: true,
+                child: ColoredBox(
+                  color: Color(0xFFFFFFFF),
+                  child: SizedBox(width: 96, height: 48),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tv-focus-ring')), findsOneWidget);
+    final surface =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final center = await tester.runAsync(() async {
+      final frame = await surface.toImage();
+      final pixels = await frame.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final index = (frame.height ~/ 2 * frame.width + frame.width ~/ 2) * 4;
+      frame.dispose();
+      return pixels!.getUint32(index);
+    });
+    expect(center, 0xFFFFFFFF);
+  });
   testWidgets('rail to nested tab and back', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(960, 540);
@@ -26,8 +64,16 @@ void main() {
               child: (context, state) => Scaffold(
                 body: Row(
                   children: [
-                    TextButton(focusNode: f1, onPressed: () {}, child: const Text('A')),
-                    TextButton(focusNode: f2, onPressed: () {}, child: const Text('B')),
+                    TextButton(
+                      focusNode: f1,
+                      onPressed: () {},
+                      child: const Text('A'),
+                    ),
+                    TextButton(
+                      focusNode: f2,
+                      onPressed: () {},
+                      child: const Text('B'),
+                    ),
                   ],
                 ),
               ),
@@ -35,7 +81,11 @@ void main() {
             sub.route(
               '/timeline/',
               child: (context, state) => Scaffold(
-                body: TextButton(focusNode: f3, onPressed: () {}, child: const Text('C')),
+                body: TextButton(
+                  focusNode: f3,
+                  onPressed: () {},
+                  child: const Text('C'),
+                ),
               ),
             );
           },
