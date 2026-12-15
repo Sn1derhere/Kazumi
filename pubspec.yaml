@@ -1,7 +1,7 @@
 name: kazumi
 description: "A new Flutter project."
 publish_to: "none"
-version: 2.5.0+20502
+version: 2.5.0+20503
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
@@ -118,15 +118,12 @@ dev_dependencies:
   msix: ^3.16.12
 
 flutter_launcher_icons:
-  android: true
+  # The community TV launcher is a separate vector under android/app/src/main/res.
+  android: false
   ios: true
   remove_alpha_ios: true
   image_path: assets/images/logo/logo_android.png
-  image_path_android: assets/images/logo/logo_android.png
   image_path_ios: assets/images/logo/logo_ios.png
-  adaptive_icon_background: "#ffffff"
-  adaptive_icon_foreground: assets/images/logo/logo_android.png
-  adaptive_icon_monochrome: assets/images/logo/logo_android.png
   macos:
     generate: true
     image_path: assets/images/logo/logo_rounded.png
@@ -158,7 +155,8 @@ flutter:
   assets:
     - assets/images/
     - assets/shaders/
-    - assets/images/logo/
+    - path: assets/images/logo/
+      platforms: [ios, linux, macos, windows, web]
     - assets/statements/
     - licenses/ech_http/
   fonts:

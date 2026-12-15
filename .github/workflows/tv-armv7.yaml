@@ -2,6 +2,9 @@ name: Kazumi TV ARMv7
 on:
   push:
     branches: [tv-armv7]
+    paths-ignore:
+      - 'README*.md'
+      - 'docs/tv/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,6 +70,10 @@ jobs:
           "$aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep 'android.intent.category.LEANBACK_LAUNCHER' "$RUNNER_TEMP/manifest.txt"
           test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/ {print $2}' | sort -u)" = armeabi-v7a
+          if unzip -Z1 "$apk" | grep '^assets/flutter_assets/assets/images/logo/'; then
+            echo "Unexpected upstream launcher assets in TV build"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Kazumi-TV-armeabi-v7a
