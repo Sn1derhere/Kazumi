@@ -19,6 +19,7 @@ import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
 import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/utils/tv.dart';
 
 const _episodeToolThreshold = 25;
 const _episodeSegmentSize = 100;
@@ -484,8 +485,9 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
               return SplitListRow(
                 first: index == 0,
                 last: index == _animes.length - 1,
-                onTap: () => _selectAnime(anime),
                 child: ListTile(
+                  autofocus: isTvBuild && index == 0,
+                  onTap: () => _selectAnime(anime),
                   title: Text(anime.animeTitle,
                       maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: anime.typeDescription.isEmpty
@@ -549,8 +551,9 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
                       child: SplitListRow(
                         first: index == 0,
                         last: index == visible.length - 1,
-                        onTap: () => _selectEpisode(episode),
                         child: ListTile(
+                          autofocus: isTvBuild && index == 0,
+                          onTap: () => _selectEpisode(episode),
                           title: Text(episode.episodeTitle,
                               maxLines: 1, overflow: TextOverflow.ellipsis),
                         ),

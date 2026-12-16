@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:kazumi/bean/widget/tv_navigation.dart';
+import 'package:kazumi/navigation.dart';
+import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
+import 'package:kazumi/pages/player/danmaku_source_sheet.dart';
 import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -16,6 +21,19 @@ class _Paths extends PathProviderPlatform {
   final String path;
   @override
   Future<String?> getApplicationSupportPath() async => path;
+}
+
+class _Selection extends Fake implements PlayerDanmakuController {
+  int? cid;
+  bool enabled = false;
+  @override
+  Future<bool> getDanDanmakuByEpisodeID(int episodeID) async {
+    cid = episodeID;
+    return true;
+  }
+
+  @override
+  void setDanmakuEnabled(bool value) => enabled = value;
 }
 
 void main() {
@@ -37,6 +55,7 @@ void main() {
     previous = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _Paths(dir.path);
     Hive.init(dir.path);
+    await Hive.openBox<dynamic>('setting', bytes: Uint8List(0));
     await GStorage.init();
     DioFactory.apiDio.interceptors.add(
       InterceptorsWrapper(
@@ -142,4 +161,78 @@ void main() {
       throwsA(anything),
     );
   });
+  for (final height in [360.0, 540.0]) {
+    testWidgets(
+      'Remote OK opens a result and selects its episode at height $height',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(height * 16 / 9, height);
+        addTearDown(tester.view.reset);
+        final selection = _Selection();
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: rootNavigatorKey,
+            scaffoldMessengerKey: rootScaffoldMessengerKey,
+            builder: (ctx, child) => MediaQuery(
+              data: MediaQuery.of(
+                ctx,
+              ).copyWith(navigationMode: NavigationMode.directional),
+              child: TvNavigation(child: child!),
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => TextButton(
+                  autofocus: true,
+                  onPressed: () => showDanmakuSourceSheet(
+                    ctx,
+                    bangumiId: 400602,
+                    initialKeyword: 'ss46089',
+                    danmakuController: selection,
+                    onBeforeApply: () {},
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        Future<void> settle() async {
+          for (int i = 0; i < 12; i++) {
+            await tester.pump(const Duration(milliseconds: 80));
+          }
+        }
+
+        Future<void> select(String text) async {
+          final label = find.text(text).hitTestable();
+          expect(label, findsOneWidget);
+          for (
+            int i = 0;
+            i < 4 && !primaryFocus!.rect.contains(tester.getCenter(label));
+            i++
+          ) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            await settle();
+          }
+          expect(
+            primaryFocus!.rect.contains(tester.getCenter(label)),
+            isTrue,
+            reason: text,
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.select);
+          await settle();
+        }
+
+        await settle();
+        await select('Open');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await settle();
+        await select('BiliBili · ss46089');
+        await select('第 1 集 第一话');
+        expect(selection.cid, 111);
+        expect(selection.enabled, isTrue);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await settle();
+      },
+    );
+  }
 }
