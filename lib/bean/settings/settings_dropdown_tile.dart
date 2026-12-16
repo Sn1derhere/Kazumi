@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/bean/dialog/tv_choice_dialog.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 
@@ -37,6 +39,29 @@ class _SettingsDropdownTileState<T> extends State<SettingsDropdownTile<T>> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled && widget.options.isNotEmpty;
+    if (isTvBuild) {
+      return SettingsTile(
+        leading: widget.leading,
+        title: widget.title,
+        description: widget.description,
+        enabled: enabled,
+        value: Text(widget.options[widget.value] ?? widget.fallbackLabel),
+        trailing: const Icon(Icons.arrow_drop_down_rounded),
+        onPressed: (context) async {
+          final value = await showDialog<T>(
+            context: context,
+            builder: (_) => TvChoiceDialog<T>(
+              title: widget.title,
+              selected: widget.value,
+              options: widget.options,
+            ),
+          );
+          if (mounted && value != null && value != widget.value) {
+            widget.onChanged(value);
+          }
+        },
+      );
+    }
     return SettingsTile(
       leading: widget.leading,
       title: widget.title,

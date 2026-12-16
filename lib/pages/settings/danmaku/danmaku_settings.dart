@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
@@ -170,9 +171,12 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
                   setState(() {});
                 },
                 title: Text('BiliBili'),
+                description: DanmakuApi.useTvSource
+                    ? const Text('电视版通过 bangumi-data 目录匹配公开弹幕。播放时按 ↓ 打开弹幕或手动选源。')
+                    : null,
                 initialValue: danmakuBiliBiliSource,
               ),
-              SettingsTile.switchTile(
+              if (!DanmakuApi.useTvSource) SettingsTile.switchTile(
                 leading: Icons.sports_esports_rounded,
                 onToggle: (value) async {
                   danmakuGamerSource = value ?? !danmakuGamerSource;
@@ -183,7 +187,7 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
                 title: Text('Gamer'),
                 initialValue: danmakuGamerSource,
               ),
-              SettingsTile.switchTile(
+              if (!DanmakuApi.useTvSource) SettingsTile.switchTile(
                 leading: Icons.forum_rounded,
                 onToggle: (value) async {
                   danmakuDanDanSource = value ?? !danmakuDanDanSource;

@@ -3,14 +3,20 @@ import 'package:kazumi/modules/danmaku/danmaku_episode_response.dart';
 import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/modules/danmaku/danmaku_search_response.dart';
 import 'package:kazumi/request/clients/danmaku_client.dart';
+import 'package:kazumi/request/apis/tv_danmaku.dart';
+import 'package:kazumi/utils/dandan_credentials.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 
 class DanmakuApi {
+  static final bool useTvSource = isTvBuild &&
+      (dandanCredentials['id']!.isEmpty || dandanCredentials['value']!.isEmpty);
   static final DanmakuClient _client = DanmakuClient.instance;
 
   static Future<int> getDanDanBangumiIDByBgmBangumiID(int bgmBangumiID) async {
+    if (useTvSource) return TvDanmaku.match(bgmBangumiID);
     final path = ApiEndpoints.formatUrl(
       ApiEndpoints.dandanAPIInfoByBgmBangumiId,
       [bgmBangumiID],
@@ -23,6 +29,7 @@ class DanmakuApi {
   static Future<DanmakuEpisodeResponse> getDanDanEpisodesByDanDanBangumiID(
     int bangumiID,
   ) async {
+    if (useTvSource) return TvDanmaku.episodes(bangumiID);
     final path = ApiEndpoints.dandanAPIInfo + bangumiID.toString();
     final endPoint = ApiEndpoints.dandanAPIDomain + path;
     final jsonData = await _client.get(endPoint);
@@ -32,6 +39,7 @@ class DanmakuApi {
   // v2 episode search avoids the anime search's 25-result cap.
   // Fetch full episode lists separately; search results can truncate them.
   static Future<DanmakuSearchResponse> searchAnimes(String title) async {
+    if (useTvSource) return TvDanmaku.search(title);
     final endPoint =
         ApiEndpoints.dandanAPIDomain + ApiEndpoints.dandanAPISearchEpisodes;
     final jsonData = await _client.get(
@@ -45,6 +53,7 @@ class DanmakuApi {
     int bangumiID,
     int episode,
   ) async {
+    if (useTvSource) return TvDanmaku.forEpisode(bangumiID,episode);
     if (bangumiID == 0) {
       return [];
     }
@@ -53,7 +62,7 @@ class DanmakuApi {
   }
 
   static Future<List<DanmakuEntry>> getDanDanmakuByEpisodeID(int episodeID) =>
-      _getComments(episodeID.toString());
+      useTvSource ? TvDanmaku.comments(episodeID) : _getComments(episodeID.toString());
 
   static Future<List<DanmakuEntry>> _getComments(String episodeID) async {
     final endPoint =

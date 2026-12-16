@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
+import 'package:kazumi/utils/tv.dart';
 
 enum _TileKind { plain, toggle, radio }
 
@@ -380,6 +381,8 @@ class SettingsTile<T> extends StatelessWidget {
 
     return InkWell(
       onTap: _tapHandler(context),
+      autofocus: isTvBuild && enabled && _kind == _TileKind.radio &&
+          RadioGroup.maybeOf<T>(context)?.groupValue == radioValue,
       statesController: SplitListRow.statesOf(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -411,14 +414,22 @@ class SettingsTile<T> extends StatelessWidget {
               ],
               if (_kind == _TileKind.toggle) ...[
                 const SizedBox(width: 12),
-                Switch(
-                  value: initialValue ?? false,
-                  onChanged: enabled ? onToggle : null,
+                ExcludeFocus(
+                  excluding: isTvBuild,
+                  child: Switch(
+                    value: initialValue ?? false,
+                    onChanged: enabled ? onToggle : null,
+                  ),
                 ),
               ],
               if (_kind == _TileKind.radio) ...[
                 const SizedBox(width: 12),
-                Radio<T>(value: radioValue as T, enabled: enabled),
+                // The whole row is the remote target. A focused Radio consumes
+                // arrows and wraps inside its group, blocking the next group.
+                ExcludeFocus(
+                  excluding: isTvBuild,
+                  child: Radio<T>(value: radioValue as T, enabled: enabled),
+                ),
               ],
             ],
           ),

@@ -261,6 +261,27 @@ class Lab:
             self.shot("10-next-episode", "r")
             self.change_rate(True)
             self.change_rate(False)
+            self.key("DPAD_DOWN")
+            time.sleep(1.4)
+            self.key("DPAD_DOWN")
+            time.sleep(0.6)
+            self.key("DPAD_CENTER")
+            self.wait("Show TV comments", lambda s: s["comments"] == 50 and s["danmaku"], 15)
+            time.sleep(2.5)
+            self.shot("13-comments")
+            for mode, direction in [("efficiency", "DPAD_DOWN"), ("off", "DPAD_UP")]:
+                self.key("DPAD_DOWN")
+                time.sleep(1.4)
+                for key in ["DPAD_DOWN", "DPAD_LEFT", "DPAD_CENTER"]:
+                    self.key(key)
+                    time.sleep(0.65)
+                time.sleep(0.8)
+                self.key(direction)
+                time.sleep(0.7)
+                self.shot("14-select-" + mode)
+                self.key("DPAD_CENTER")
+                self.wait("Super resolution: " + mode, lambda s: s["sr"] == mode, 15)
+                time.sleep(1)
 
 
 def main():

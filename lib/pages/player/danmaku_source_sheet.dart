@@ -214,6 +214,9 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
           .getDanDanmakuByEpisodeID(episode.episodeId);
       if (!mounted) return;
       widget.danmakuController.setDanmakuEnabled(hasDanmakus);
+      if (DanmakuApi.useTvSource && hasDanmakus) {
+        unawaited(GStorage.putSetting(SettingsKeys.danmakuEnabledByDefault, true));
+      }
       KazumiDialog.dismiss(context: context);
       KazumiDialog.showToast(
         message: hasDanmakus ? '已切换弹幕源' : '暂无弹幕',
@@ -369,7 +372,7 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _searchAnime(),
               decoration: InputDecoration(
-                hintText: '番剧名称',
+                hintText: DanmakuApi.useTvSource ? '片名、ss 号或 md 号' : '番剧名称',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: value.text.isEmpty
                     ? null
@@ -577,7 +580,7 @@ class _SheetHeader extends StatelessWidget {
   final VoidCallback onClose;
 
   String get title => switch (step) {
-        _SourceStep.search => '选择弹幕源',
+        _SourceStep.search => DanmakuApi.useTvSource ? 'BiliBili 弹幕选源' : '选择弹幕源',
         _SourceStep.anime => '选择番剧',
         _SourceStep.episode => '选择分集',
       };

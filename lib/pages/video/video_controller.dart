@@ -18,6 +18,7 @@ import 'package:kazumi/modules/bangumi/episode_item.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/comments/comment_response.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
+import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/http_headers.dart';
@@ -543,36 +544,61 @@ abstract class _VideoPageController with Store implements Disposable {
     PlaybackInitParams params,
     AsyncSession session,
   ) async {
+    if (DanmakuApi.useTvSource &&
+        (!GStorage.getSetting(SettingsKeys.danmakuEnabledByDefault) ||
+         !GStorage.getSetting(SettingsKeys.danmakuBiliBiliSource))) {
+      playerController.danmaku.finishDanmakuLoad(disableDanmaku: true);
+      return;
+    }
+    await _fetchComments(playerController, params.pluginName, session: session);
+  }
+
+  /// Reuse the same cancellation owner as automatic matching. Switching
+  /// episodes or selecting another source invalidates pending results.
+  Future<bool?> enableTvDanmaku(PlayerController player) =>
+      _fetchComments(player, isOfflineMode ? _offlinePluginName : currentPlugin.name);
+
+  Future<bool?> _fetchComments(
+    PlayerController playerController, String pluginName, {AsyncSession? session}
+  ) async {
     final danmakuSession = _danmakuSessions.begin();
+    bool current() => (session?.isActive ?? true) && danmakuSession.isActive;
     playerController.danmaku.beginDanmakuLoad();
     try {
       final result = await playerController.danmaku.fetchDanmaku(
-        params.bangumiId,
-        params.pluginName,
-        params.danmakuEpisodeNumber,
+        playerController.bangumiId,
+        pluginName,
+        playerController.currentDanmakuEpisodeNumber,
       );
-      if (session.isActive && danmakuSession.isActive) {
+      if (current()) {
         if (result.hasDanmakus) {
           final bool enableDanmaku =
-              GStorage.getSetting(SettingsKeys.danmakuEnabledByDefault);
+              session == null || GStorage.getSetting(SettingsKeys.danmakuEnabledByDefault);
           playerController.danmaku.applyDanmakuLoad(
             result,
             enableDanmaku: enableDanmaku,
           );
         } else {
           playerController.danmaku.applyUnavailableDanmakuLoad(result);
-          if (result.isFailed) {
+          if (DanmakuApi.useTvSource) {
+            KazumiDialog.showToast(message: result.isFailed
+                ? 'BiliBili 弹幕请求失败，请检查网络或选择其他分集'
+                : '本集没有匹配到弹幕，可在快捷控制中选择「弹幕选源」');
+          } else if (result.isFailed) {
             KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
           }
         }
+        return result.hasDanmakus;
       }
     } catch (e) {
-      if (session.isActive && danmakuSession.isActive) {
+      if (current()) {
         playerController.danmaku.finishDanmakuLoad(disableDanmaku: true);
         KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
       }
       KazumiLogger().w('VideoPageController: failed to load danmaku', error: e);
+      if (current()) return false;
     }
+    return null;
   }
 
   void cancelAutomaticDanmakuLoad() {

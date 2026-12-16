@@ -702,6 +702,9 @@ abstract class _DownloadController with Store {
 
   void _fetchAndCacheDanmakuAsync(
       int bangumiId, int episodeNumber, String downloadDirectory) {
+    if (DanmakuApi.useTvSource &&
+        (!GStorage.getSetting(SettingsKeys.danmakuEnabledByDefault) ||
+        !GStorage.getSetting(SettingsKeys.danmakuBiliBiliSource))) return;
     Future(() async {
       try {
         KazumiLogger().i(

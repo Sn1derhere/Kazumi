@@ -29,7 +29,7 @@ class TvPlayerControls extends StatelessWidget {
         playing ? '暂停' : '播放',
       ),
       ('next', Icons.skip_next_rounded, '下一集'),
-      ('skip', Icons.fast_forward_rounded, '跳过 $skipSeconds 秒'),
+      ('superResolution', Icons.auto_awesome_rounded, '超分辨率'),
       ('toggledanmaku', Icons.subtitles_outlined, danmakuOn ? '关闭弹幕' : '打开弹幕'),
       if (hasEpisodePanel)
         ('episodes', Icons.video_library_outlined, '选集')
@@ -38,6 +38,9 @@ class TvPlayerControls extends StatelessWidget {
       ('speeddown', Icons.remove_rounded, '减速'),
       ('speed1', Icons.speed_rounded, '恢复原速'),
       ('speedup', Icons.add_rounded, '加速'),
+      ('skip', Icons.fast_forward_rounded, '跳过 $skipSeconds 秒'),
+      ('danmakuSource', Icons.manage_search_rounded, '弹幕选源'),
+      ('shader', Icons.tune_rounded, '着色器'),
     ];
 
     return SingleChildScrollView(

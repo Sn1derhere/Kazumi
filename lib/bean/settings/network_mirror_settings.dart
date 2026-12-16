@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/dialog/tv_choice_dialog.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/services/network/acceleration_mode.dart';
 import 'package:kazumi/services/network/bangumi_acceleration.dart';
@@ -91,30 +93,37 @@ Future<bool> selectAccelerationMode<T extends AccelerationMode>(
 }) async {
   final selected = await KazumiDialog.show<T>(
     context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(title),
-      children: [
-        RadioGroup<T>(
-          groupValue: current,
-          onChanged: (value) => Navigator.of(context).pop(value),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    builder: (context) => isTvBuild
+        ? TvChoiceDialog<T>(
+            title: Text(title),
+            selected: current,
+            options: {for (final mode in modes) mode: mode.label},
+            descriptions: {for (final mode in modes) mode: mode.description},
+          )
+        : SimpleDialog(
+            title: Text(title),
             children: [
-              for (final mode in modes)
-                RadioListTile<T>(
-                  value: mode,
-                  title: Text(mode.label),
-                  subtitle: Text(
-                    mode.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              RadioGroup<T>(
+                groupValue: current,
+                onChanged: (value) => Navigator.of(context).pop(value),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final mode in modes)
+                      RadioListTile<T>(
+                        value: mode,
+                        title: Text(mode.label),
+                        subtitle: Text(
+                          mode.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
-        ),
-      ],
-    ),
   );
   if (selected == null || selected == current) return false;
   await GStorage.putSetting(setting, selected.name);

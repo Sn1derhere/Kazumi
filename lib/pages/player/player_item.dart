@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:kazumi/bean/dialog/adaptive_bottom_sheet.dart';
+import 'package:kazumi/bean/dialog/tv_choice_dialog.dart';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/tv_player_controls.dart';
+import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/player/super_resolution_dialog.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
@@ -366,6 +368,9 @@ class _PlayerItemState extends State<PlayerItem>
         'back': widget.onBackPressed,
         'episodes': () => widget.onToggleSidePanel?.call(),
         'controls': _showTvControls,
+        'superResolution': () => showSuperResolutionDialog(),
+        'shader': () => showSuperResolutionDialog(shaderOnly: true),
+        'danmakuSource': showDanmakuSwitch,
       },
       'playorpause': () {
         if (isTvBuild) showVideoController();
@@ -611,7 +616,7 @@ class _PlayerItemState extends State<PlayerItem>
     );
   }
 
-  void handleDanmaku() {
+  Future<void> handleDanmaku() async {
     playerController.danmaku.canvasController.clear();
     if (playerController.danmaku.danmakuOn) {
       playerController.danmaku.setDanmakuEnabled(false);
@@ -619,10 +624,27 @@ class _PlayerItemState extends State<PlayerItem>
       unawaited(_updateAndroidPIPActions(force: true));
       return;
     }
-    if (playerController.danmaku.danDanmakus.isEmpty) {
-      showDanmakuSwitch();
-      unawaited(_updateAndroidPIPActions(force: true));
+    if (DanmakuApi.useTvSource && !_danmakuBiliBiliSource) {
+      KazumiDialog.showToast(message: '请先在「我的 → 弹幕设置」开启 BiliBili 来源');
       return;
+    }
+    if (playerController.danmaku.danDanmakus.isEmpty) {
+      if (!DanmakuApi.useTvSource) {
+        showDanmakuSwitch();
+        unawaited(_updateAndroidPIPActions(force: true));
+        return;
+      }
+      if (playerController.danmaku.danmakuLoading) {
+        KazumiDialog.showToast(message: '正在加载弹幕');
+        return;
+      }
+      KazumiDialog.showToast(message: '正在匹配 BiliBili 弹幕');
+      final loaded = await videoPageController.enableTvDanmaku(playerController);
+      if (!mounted || loaded == null) return;
+      if (!loaded) {
+        if (ModalRoute.of(context)?.isCurrent == true) showDanmakuSwitch();
+        return;
+      }
     }
     playerController.danmaku.setDanmakuEnabled(true);
     GStorage.putSetting(SettingsKeys.danmakuEnabledByDefault, true);
@@ -892,7 +914,7 @@ class _PlayerItemState extends State<PlayerItem>
     _screenshotFeedbackController.forward(from: 0);
   }
 
-  Future<void> showSuperResolutionDialog() async {
+  Future<void> showSuperResolutionDialog({bool shaderOnly = false}) async {
     if (!mounted) return;
 
     // The mediacodec_embed renderer cannot apply super-resolution shaders.
@@ -920,14 +942,47 @@ class _PlayerItemState extends State<PlayerItem>
       }
     }
 
-    final selection = await KazumiDialog.show<SuperResolutionSelection>(
-      builder: (context) => SuperResolutionDialog(
-        mode: playerController.playback.superResolutionMode,
-        shader: SuperResolutionShader.fromStorageValue(
-          GStorage.getSetting(SettingsKeys.superResolutionShader),
-        ),
-      ),
+    final modeNow = playerController.playback.superResolutionMode;
+    final shaderNow = SuperResolutionShader.fromStorageValue(
+      GStorage.getSetting(SettingsKeys.superResolutionShader),
     );
+    SuperResolutionSelection? selection;
+    if (isTvBuild) {
+      if (shaderOnly) {
+        final choice = await KazumiDialog.show<SuperResolutionShader>(
+          context: context,
+          builder: (_) => TvChoiceDialog<SuperResolutionShader>(
+            title: const Text('着色器'),
+            selected: shaderNow,
+            options: {for (final item in SuperResolutionShader.values) item: item.label},
+            descriptions: {for (final item in SuperResolutionShader.values) item: item.description},
+          ),
+        );
+        if (choice != null) selection = (modeNow, choice);
+      } else {
+        final choice = await KazumiDialog.show<SuperResolutionMode>(
+          context: context,
+          builder: (_) => TvChoiceDialog<SuperResolutionMode>(
+            title: const Text('超分辨率'),
+            selected: modeNow,
+            options: {for (final item in SuperResolutionMode.values) item: item.label},
+            descriptions: {
+              for (final item in SuperResolutionMode.values)
+                if (item.description != null) item: item.description!,
+            },
+          ),
+        );
+        if (choice != null) selection = (choice, shaderNow);
+      }
+      if (mounted) widget.keyboardFocus.requestFocus();
+    } else {
+      selection = await KazumiDialog.show<SuperResolutionSelection>(
+        builder: (context) => SuperResolutionDialog(
+          mode: modeNow,
+          shader: shaderNow,
+        ),
+      );
+    }
     if (selection == null || !mounted) return;
     final (mode, shader) = selection;
     await GStorage.putSetting<int>(
@@ -1206,6 +1261,10 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   void showDanmakuSwitch() {
+    if (DanmakuApi.useTvSource && !_danmakuBiliBiliSource) {
+      KazumiDialog.showToast(message: '请先在「我的 → 弹幕设置」开启 BiliBili 来源');
+      return;
+    }
     unawaited(showDanmakuSourceSheet(
       context,
       bangumiId: videoPageController.bangumiItem.id,

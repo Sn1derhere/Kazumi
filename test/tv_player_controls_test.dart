@@ -177,5 +177,20 @@ void main() {
       expect(player.hasPrimaryFocus, isTrue);
     }
     expect(events, ['next', 'speedup', 'speed1', 'speeddown']);
+    for (final (action, moves) in [
+      ('superResolution', [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowLeft]),
+      ('danmakuSource', List.filled(3, LogicalKeyboardKey.arrowDown)),
+    ]) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(find.text('超分辨率'), findsOneWidget);
+      expect(find.text('弹幕选源'), findsOneWidget);
+      for (final key in [...moves, LogicalKeyboardKey.select]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+      expect(events.last, action);
+      expect(player.hasPrimaryFocus,isTrue);
+    }
   });
 }

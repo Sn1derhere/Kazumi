@@ -50,18 +50,46 @@ Future<void> main() async {
     client.interceptors.add(
       InterceptorsWrapper(
         onRequest: (request, next) {
+          // A real catalogue key with offline test metadata and comments.
+          // No viewing data is sent to an external service by this test.
+          final Object? fixture = switch (request.uri.path) {
+            '/pgc/review/user' => {
+              'code': 0,
+              'result': {
+                'media': {'season_id': 100},
+              },
+            },
+            '/pgc/view/web/season' => {
+              'code': 0,
+              'result': {
+                'episodes': [
+                  {'title': '1', 'cid': 101},
+                  {'title': '2', 'cid': 102},
+                ],
+              },
+            },
+            '/102.xml' => utf8.encode(
+              '<i>${List.generate(50, (i) => '<d p="${2 * i + 1},1,25,16777215,0,0,0,1">TV TEST ${i + 1}</d>').join()}</i>',
+            ),
+            '/101.xml' => utf8.encode(
+              '<i><d p="1,1,25,16777215,0,0,0,1">TEST</d></i>',
+            ),
+            _ => null,
+          };
           next.resolve(
-            Response(
+            Response<Object>(
               requestOptions: request,
               statusCode: 200,
-              data: <String, dynamic>{
-                'bangumi': {'animeId': 0, 'episodes': []},
-                'errorCode': 0,
-                'success': true,
-                'errorMessage': '',
-                'data': [],
-                'total': 0,
-              },
+              data:
+                  fixture ??
+                  <String, dynamic>{
+                    'bangumi': {'animeId': 0, 'episodes': []},
+                    'errorCode': 0,
+                    'success': true,
+                    'errorMessage': '',
+                    'data': [],
+                    'total': 0,
+                  },
             ),
           );
         },
@@ -100,7 +128,7 @@ class _Lab extends StatefulWidget {
 
 class _LabState extends State<_Lab> {
   final _item = BangumiItem.fromJson({
-    'id': 987654321,
+    'id': 400602,
     'name': 'ColorCards',
     'images': <String, String>{},
     'rating': <String, dynamic>{},
@@ -179,6 +207,9 @@ class _LabState extends State<_Lab> {
       'offset': playback?.startOffset ?? 0,
       'episode': page?.videoPageController.playbackEpisode.episode ?? 0,
       'url': player?.videoUrl ?? '',
+      'comments': player?.danmaku.danDanmakus.length ?? 0,
+      'danmaku': player?.danmaku.danmakuOn ?? false,
+      'sr': playback?.superResolutionMode.name ?? '',
     };
     debugPrint('KZLAB ${jsonEncode(data)}');
   }
