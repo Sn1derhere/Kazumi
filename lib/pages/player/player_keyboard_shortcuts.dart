@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:kazumi/pages/player/tv_player_bars.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 
@@ -56,6 +57,7 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
     this.isBlocked,
     this.shortcuts,
     this.tvMode = false,
+    this.tvBars,
   });
 
   final FocusNode focusScopeNode;
@@ -64,6 +66,7 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
   final bool Function()? isBlocked;
   final Map<String, List<String>>? shortcuts;
   final bool tvMode;
+  final TvPlayerBars? tvBars;
 
   @override
   State<PlayerKeyboardShortcuts> createState() =>
@@ -117,6 +120,16 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
       }
     }
 
+    if ((widget.isBlocked?.call() ?? false) ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return KeyEventResult.ignored;
+    }
+    if (widget.tvMode && (widget.tvBars?.handle(event, (name) {
+      final action = widget.actions[name];
+      if (action != null) _invokeAction(action);
+    }) ?? false)) {
+      return KeyEventResult.handled;
+    }
     if (!_shouldHandleShortcut()) {
       return KeyEventResult.ignored;
     }
@@ -159,15 +172,6 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
   }
 
   bool _shouldHandleShortcut() {
-    if (widget.isBlocked?.call() ?? false) {
-      return false;
-    }
-
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) {
-      return false;
-    }
-
     final primaryFocus = FocusManager.instance.primaryFocus;
     // When a button or editor has focus its D-pad must remain navigable.
     if (widget.tvMode) return primaryFocus == widget.focusScopeNode;
@@ -222,5 +226,18 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
   }
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final bars = widget.tvBars;
+    if (!widget.tvMode || bars == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: FocusManager.instance,
+      builder: (_, _) => PopScope(
+        canPop: !bars.browsing,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && bars.browsing) bars.dismiss();
+        },
+        child: const SizedBox.shrink(),
+      ),
+    );
+  }
 }

@@ -29,6 +29,7 @@ import 'package:kazumi/utils/format.dart';
 import 'package:kazumi/pages/player/player_transport_bar.dart';
 import 'package:kazumi/pages/player/player_screenshot_controls.dart';
 import 'package:kazumi/pages/player/player_progress_bar.dart';
+import 'package:kazumi/pages/player/tv_player_bars.dart';
 
 class PlayerItemPanel extends StatefulWidget {
   const PlayerItemPanel({
@@ -58,6 +59,7 @@ class PlayerItemPanel extends StatefulWidget {
     required this.showSyncPlayPanel,
     required this.pauseForTimedShutdown,
     this.disableAnimations = false,
+    this.tvBars,
   });
 
   final PlayerController playerController;
@@ -85,6 +87,7 @@ class PlayerItemPanel extends StatefulWidget {
   final VoidCallback showSyncPlayPanel;
   final VoidCallback pauseForTimedShutdown;
   final bool disableAnimations;
+  final TvPlayerBars? tvBars;
 
   @override
   State<PlayerItemPanel> createState() => _PlayerItemPanelState();
@@ -418,6 +421,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
       child: GestureDetector(
         onLongPress: _showForwardChange,
         child: IconButton(
+          focusNode: widget.tvBars?.skip,
           icon: Image.asset(
             'assets/images/forward_80.png',
             color: Colors.white,
@@ -435,6 +439,9 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
           constraints.maxWidth < MediaQuery.textScalerOf(context).scale(600),
         ),
       );
+
+  Widget _bar(bool top, Widget child) =>
+      widget.tvBars?.row(top: top, child: child) ?? child;
 
   Widget _buildPanel(bool compact) {
     return Stack(
@@ -540,11 +547,11 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                   (widget.disableAnimations
                       ? playerController.panel.showVideoController
                       : true),
-              child: widget.disableAnimations
+              child: _bar(true, widget.disableAnimations
                   ? _buildTopControls(compact)
                   : SlideTransition(
                       position: _topOffsetAnimation,
-                      child: _buildTopControls(compact)),
+                      child: _buildTopControls(compact))),
             );
           }),
         ),
@@ -558,11 +565,11 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                   (widget.disableAnimations
                       ? playerController.panel.showVideoController
                       : true),
-              child: widget.disableAnimations
-                  ? _buildBottomControls(compact)
+              child: _bar(false, widget.disableAnimations
+                  ? _bottomBar(compact)
                   : SlideTransition(
                       position: _bottomOffsetAnimation,
-                      child: _buildBottomControls(compact)),
+                      child: _bottomBar(compact))),
             );
           }),
         ),
@@ -682,6 +689,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
         if (isDesktop()) Expanded(child: _desktopDanmakuControls),
         if (!isDesktop()) ...[
           IconButton(
+            focusNode: widget.tvBars?.danmaku,
             color: Colors.white,
             icon: playerController.danmaku.danmakuOn
                 ? _danmakuOnIcon(context)
@@ -691,7 +699,13 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
           ),
           if (playerController.danmaku.danmakuOn) ...[
             _danmakuSettingsButton,
-            Expanded(child: _danmakuEditBarrier(_danmakuTextField)),
+            Expanded(
+              child: widget.tvBars == null
+                  ? _danmakuEditBarrier(_danmakuTextField)
+                  : ExcludeFocusTraversal(
+                      child: _danmakuEditBarrier(_danmakuTextField),
+                    ),
+            ),
           ] else
             const Spacer(),
         ],
@@ -720,6 +734,18 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
             onPressed: widget.onToggleSidePanel,
           ),
       ]);
+
+  Widget _bottomBar(bool compact) {
+    if (!compact || widget.tvBars == null) return _buildBottomControls(compact);
+    // Keep the same buttons on boxes that report a narrow logical viewport.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: MediaQuery.textScalerOf(context).scale(680),
+        child: _buildBottomControls(false),
+      ),
+    );
+  }
 
   Widget _buildBottomControls(bool compact) => SafeArea(
         top: false,
@@ -819,7 +845,13 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                 color: Colors.white,
                 icon: const Icon(Icons.arrow_back_rounded),
                 tooltip: '返回',
-                onPressed: widget.onBackPressed,
+                onPressed: () async {
+                  if (widget.tvBars?.browsing ?? false) {
+                    widget.tvBars!.reset();
+                    await WidgetsBinding.instance.endOfFrame;
+                  }
+                  if (mounted) widget.onBackPressed();
+                },
               ),
               Expanded(
                 child: dtb.DragToMoveArea(
@@ -870,7 +902,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                     color: Colors.white,
                   ),
                 ),
-              if (compact) _buildDanmakuToggleButton(context),
+              if (compact && widget.tvBars == null) _buildDanmakuToggleButton(context),
               PlayerPanelHoldCollectButton(
                 acquirePlayerPanelHold: widget.acquirePlayerPanelHold,
                 bangumiItem: videoPageController.bangumiItem,

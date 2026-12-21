@@ -21,6 +21,7 @@ import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/source_sheet.dart';
 import 'package:kazumi/pages/video/video_module.dart';
 import 'package:kazumi/pages/video/video_page.dart';
+import 'package:kazumi/pages/video/video_side_panel.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
@@ -196,7 +197,13 @@ class _LabState extends State<_Lab> {
     final page = video;
     final player = page?.playerController;
     final playback = player?.playback;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final icon = focus?.findAncestorWidgetOfExactType<IconButton>();
+    final label = focus?.findAncestorWidgetOfExactType<TextButton>()?.child;
     final data = <String, dynamic>{
+      'button': icon?.tooltip ?? (label is Text ? label.data : null),
+      'bar': player?.panel.showVideoController ?? false,
+      'picker': focus?.findAncestorWidgetOfExactType<VideoSidePanel>() != null,
       'source': _info.pluginSearchResponseList.any((v) => v.data.isNotEmpty),
       'video': page != null,
       'history': history?.progress.inMilliseconds ?? 0,

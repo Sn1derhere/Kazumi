@@ -135,6 +135,11 @@ class Lab:
     def key(self, key):
         self.adb("shell", "input", "keyevent", "KEYCODE_" + key)
 
+    def double(self, key):
+        # One Android shell command keeps adb startup out of the tap interval.
+        code = "KEYCODE_" + key
+        self.adb("shell", "input", "keyevent", code, code)
+
     def sample(self):
         rows = self.adb("logcat", "-d", "-v", "raw", "-s", "flutter:I").decode(
             errors="replace").splitlines()
@@ -191,7 +196,7 @@ class Lab:
                   and saved + 800 <= s["position"] <= saved + 7000, 55)
 
     def change_rate(self, speed_up):
-        self.key("DPAD_DOWN")
+        self.double("DPAD_DOWN")
         time.sleep(1.5)
         self.shot("11-speed" if speed_up else "12-restore")
         for key in ["DPAD_DOWN", "DPAD_DOWN"] + (["DPAD_RIGHT"] if speed_up else []):
@@ -249,7 +254,20 @@ class Lab:
         self.launch(closed["history"])
         self.shot("08-cold-resume", "g")
         if episodes:
-            self.key("DPAD_DOWN")
+            self.key("DPAD_UP")
+            time.sleep(0.65)
+            self.key("DPAD_RIGHT")
+            self.wait("Top row", lambda s: s["button"] == "画中画", 8)
+            self.shot("08-top-row")
+            self.key("BACK")
+            self.wait("Back hides controls", lambda s: s["video"] and not s["bar"], 8)
+            self.double("DPAD_UP")
+            self.wait("Episode picker", lambda s: s["picker"], 8)
+            self.shot("08-episodes")
+            self.key("BACK")
+            self.wait("Close picker", lambda s: s["video"] and not s["picker"], 8)
+            time.sleep(0.6)
+            self.double("DPAD_DOWN")
             time.sleep(1.5)
             self.shot("09-controls")
             self.key("DPAD_RIGHT")
@@ -262,19 +280,21 @@ class Lab:
             self.change_rate(True)
             self.change_rate(False)
             self.key("DPAD_DOWN")
-            time.sleep(1.4)
-            self.key("DPAD_DOWN")
-            time.sleep(0.6)
+            self.wait("Bottom row", lambda s: s["button"] == "打开弹幕", 8)
+            self.shot("13-bottom-row")
             self.key("DPAD_CENTER")
             self.wait("Show TV comments", lambda s: s["comments"] == 50 and s["danmaku"], 15)
             time.sleep(2.5)
             self.shot("13-comments")
             for mode, direction in [("efficiency", "DPAD_DOWN"), ("off", "DPAD_UP")]:
                 self.key("DPAD_DOWN")
-                time.sleep(1.4)
-                for key in ["DPAD_DOWN", "DPAD_LEFT", "DPAD_CENTER"]:
-                    self.key(key)
-                    time.sleep(0.65)
+                self.wait("Comment toggle", lambda s: s["button"] == "关闭弹幕", 8)
+                self.key("DPAD_RIGHT")
+                self.wait("Comment settings", lambda s: s["button"] == "弹幕设置", 8)
+                self.key("DPAD_RIGHT")
+                self.wait("Resolution button", lambda s: s["button"] == "超分辨率", 8)
+                self.shot("14-button-" + mode)
+                self.key("DPAD_CENTER")
                 time.sleep(0.8)
                 self.key(direction)
                 time.sleep(0.7)

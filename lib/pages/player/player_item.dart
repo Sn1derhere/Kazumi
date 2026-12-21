@@ -5,6 +5,7 @@ import 'package:kazumi/bean/dialog/tv_choice_dialog.dart';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/tv_player_controls.dart';
+import 'package:kazumi/pages/player/tv_player_bars.dart';
 import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/player/super_resolution_dialog.dart';
@@ -125,6 +126,16 @@ class _PlayerItemState extends State<PlayerItem>
   late int playerControllerLayerDisappearTime;
 
   Timer? hideTimer;
+  late final TvPlayerBars? _tvBars = isTvBuild
+      ? TvPlayerBars(
+          player: widget.keyboardFocus,
+          show: () {
+            playerController.panel.lockPanel = false;
+            showVideoController();
+          },
+          hide: hideVideoController,
+        )
+      : null;
   Timer? playerTimer;
   Timer? mouseScrollerTimer;
   Timer? _adjustmentHudHideTimer;
@@ -1020,6 +1031,7 @@ class _PlayerItemState extends State<PlayerItem>
     if (!_canHidePlayerPanel) {
       return;
     }
+    _tvBars?.reset();
     _panelVisibilityController.reverse();
     _cancelHideTimer();
     playerController.panel.showVideoController = false;
@@ -1129,10 +1141,14 @@ class _PlayerItemState extends State<PlayerItem>
     }
     hideTimer =
         Timer(Duration(milliseconds: playerControllerLayerDisappearTime), () {
-      if (mounted) {
-        hideVideoController();
-      }
       hideTimer = null;
+      if (!mounted) return;
+      if (isTvBuild && !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        // Do not leave focus on a hidden button behind a modal route.
+        _startHideTimer();
+        return;
+      }
+      hideVideoController();
     });
   }
 
@@ -1401,6 +1417,7 @@ class _PlayerItemState extends State<PlayerItem>
     playerController.seeking.invalidateInteractiveSeek();
     playerTimer?.cancel();
     hideTimer?.cancel();
+    _tvBars?.dispose();
     mouseScrollerTimer?.cancel();
     _adjustmentHudHideTimer?.cancel();
     _danmakuPositionSubscription.cancel();
@@ -1457,6 +1474,7 @@ class _PlayerItemState extends State<PlayerItem>
                   child: Stack(alignment: Alignment.center, children: [
                     PlayerKeyboardShortcuts(
                       tvMode: isTvBuild,
+                      tvBars: _tvBars,
                       focusScopeNode: widget.keyboardFocus,
                       actions: keyboardActions,
                       longPressActions: keyboardLongPressActions,
@@ -1565,6 +1583,7 @@ class _PlayerItemState extends State<PlayerItem>
                             (videoPageController.isPip || _pipEnterRequested))
                         ? const SizedBox.shrink()
                         : PlayerItemPanel(
+                            tvBars: _tvBars,
                             fillsWindow: widget.fillsWindow,
                             playerController: playerController,
                             videoPageController: videoPageController,

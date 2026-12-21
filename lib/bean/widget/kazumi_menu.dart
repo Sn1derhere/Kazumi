@@ -1,5 +1,40 @@
 import 'package:flutter/material.dart';
 
+/// Opt in only where a remote must enter the popup without a pointer.
+class TvMenuRegion extends InheritedWidget {
+  const TvMenuRegion({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(TvMenuRegion oldWidget) => false;
+}
+
+class _TvMenuEntry extends StatefulWidget {
+  const _TvMenuEntry(this.child);
+  final Widget child;
+
+  @override
+  State<_TvMenuEntry> createState() => _TvMenuEntryState();
+}
+
+class _TvMenuEntryState extends State<_TvMenuEntry> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) FocusScope.of(context).traversalDescendants.firstOrNull?.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) MenuController.maybeOf(context)?.close();
+    },
+    child: widget.child,
+  );
+}
+
 typedef KazumiMenuBuilder =
     Widget Function(BuildContext context, VoidCallback? toggle);
 
@@ -51,7 +86,10 @@ class KazumiMenuButton extends StatelessWidget {
         onOpen: onOpen,
         onClose: onClose,
         style: style,
-        menuChildren: menuChildren,
+        menuChildren: menuChildren.isNotEmpty &&
+                context.dependOnInheritedWidgetOfExactType<TvMenuRegion>() != null
+            ? [_TvMenuEntry(menuChildren.first), ...menuChildren.skip(1)]
+            : menuChildren,
         builder: (context, controller, _) => builder(
           context,
           enabled && menuChildren.isNotEmpty
