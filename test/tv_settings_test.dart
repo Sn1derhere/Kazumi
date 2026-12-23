@@ -125,6 +125,10 @@ void main() {
       expect(find.byType(SuperResolutionSettings), findsOneWidget);
       focused(tester, saved == 1 ? '关闭' : '质量档');
       await key(tester, saved == 1 ? down : up);
+      if (saved == 1) {
+        focused(tester, '仅锐化');
+        await key(tester, down);
+      }
       focused(tester, '效率档');
       await key(tester, ok);
       expect(GStorage.getSetting(SettingsKeys.defaultSuperResolutionMode), 2);
@@ -145,6 +149,8 @@ void main() {
       );
       await mount(tester, const SuperResolutionSettings());
       focused(tester, '关闭');
+      await key(tester, down);
+      focused(tester, '仅锐化');
       await key(tester, down);
       focused(tester, '效率档');
       expect(GStorage.getSetting(SettingsKeys.defaultSuperResolutionMode), 1);

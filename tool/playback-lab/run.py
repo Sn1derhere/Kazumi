@@ -286,7 +286,7 @@ class Lab:
             self.wait("Show TV comments", lambda s: s["comments"] == 50 and s["danmaku"], 15)
             time.sleep(2.5)
             self.shot("13-comments")
-            for mode, direction in [("efficiency", "DPAD_DOWN"), ("off", "DPAD_UP")]:
+            for mode, steps in [("sharpen", 1), ("efficiency", 1), ("off", -2)]:
                 self.key("DPAD_DOWN")
                 self.wait("Comment toggle", lambda s: s["button"] == "关闭弹幕", 8)
                 self.key("DPAD_RIGHT")
@@ -296,7 +296,9 @@ class Lab:
                 self.shot("14-button-" + mode)
                 self.key("DPAD_CENTER")
                 time.sleep(0.8)
-                self.key(direction)
+                for _ in range(abs(steps)):
+                    self.key("DPAD_DOWN" if steps > 0 else "DPAD_UP")
+                    time.sleep(0.35)
                 time.sleep(0.7)
                 self.shot("14-select-" + mode)
                 self.key("DPAD_CENTER")
