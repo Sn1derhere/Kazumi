@@ -8,6 +8,8 @@ import 'package:kazumi/modules/danmaku/danmaku_episode_response.dart';
 import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/modules/danmaku/danmaku_search_response.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
+import 'package:kazumi/request/apis/gamer_danmaku.dart';
+import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/danmaku.dart';
 import 'package:xml/xml.dart';
 
@@ -15,6 +17,14 @@ import 'package:xml/xml.dart';
 /// bangumi-data snapshot, then fetch public metadata and comments by ID.
 /// No video URL, search keyword, account, or DanDanPlay headers are sent.
 class TvDanmaku {
+  static bool get _bili =>
+      GStorage.getSetting(SettingsKeys.danmakuBiliBiliSource);
+  static bool get _gamer =>
+      GStorage.getSetting(SettingsKeys.danmakuGamerSource);
+  static bool get enabled => _bili || _gamer;
+  // Picker IDs reserve negatives for ss numbers and up to 12 digits for md.
+  // Episode IDs use positive CIDs and negative Gamer video numbers.
+  static const _gamerBase = 1 << 40;
   static final _catalog = rootBundle
       .loadString('assets/danmaku/catalog.json')
       .then((text) => compute(_readCatalog, text));
@@ -23,13 +33,20 @@ class TvDanmaku {
     if (bangumiId <= 0) return 0;
     final matches = (await _catalog).where((entry) => entry.bgm == bangumiId);
     // Some split seasons share an ID. Require an explicit choice for those.
-    return matches.length == 1 ? matches.first.media : 0;
+    if (matches.length != 1) return 0;
+    final item = matches.first;
+    return ((_bili && item.media > 0) || (_gamer && item.gamer > 0))
+        ? bangumiId
+        : 0;
   }
 
-  static Future<DanmakuSearchResponse> search(String title) async {
+  static Future<DanmakuSearchResponse> search(
+    String title, {
+    int? bangumiId,
+  }) async {
     final query = title.trim().toLowerCase();
     final direct = RegExp(r'^(ss|md)([1-9][0-9]{0,11})$').firstMatch(query);
-    if (direct != null) {
+    if (direct != null && _bili) {
       final id = int.parse(direct[2]!);
       return DanmakuSearchResponse(
         animes: [
@@ -45,9 +62,14 @@ class TvDanmaku {
     }
     final key = _normalize(query);
     final results = <_Series>[];
-    if (key.isNotEmpty) {
+    if (key.isNotEmpty || bangumiId != null) {
       for (final entry in (await _catalog).reversed) {
-        if (entry.aliases.any((s) => s.contains(key))) results.add(entry);
+        if (((_bili && entry.media > 0) || (_gamer && entry.gamer > 0)) &&
+            (bangumiId != null
+                ? entry.bgm == bangumiId
+                : entry.aliases.any((s) => s.contains(key)))) {
+          results.add(entry);
+        }
       }
       results.sort((a, b) {
         final exactA = a.aliases.contains(key);
@@ -58,12 +80,20 @@ class TvDanmaku {
     }
     return DanmakuSearchResponse(
       animes: [
-        for (final s in results.take(60))
-          DanmakuSearchAnime(
-            animeId: s.media,
-            animeTitle: s.title,
-            typeDescription: 'BiliBili · ${s.year} · md${s.media}',
-          ),
+        for (final s in results.take(60)) ...[
+          if (_bili && s.media > 0)
+            DanmakuSearchAnime(
+              animeId: s.media,
+              animeTitle: s.title,
+              typeDescription: 'BiliBili · ${s.year} · md${s.media}',
+            ),
+          if (_gamer && s.gamer > 0)
+            DanmakuSearchAnime(
+              animeId: _gamerBase + s.gamer,
+              animeTitle: s.title,
+              typeDescription: '动画疯 · ${s.year} · ${s.gamer}',
+            ),
+        ],
       ],
       hasMore: results.length > 60,
     );
@@ -81,7 +111,22 @@ class TvDanmaku {
     return body['result'] as Map;
   }
 
-  static Future<List<_Episode>> _list(int media) async {
+  static Future<List<_Episode>> _list(int media, {int? wanted}) async {
+    if (media > _gamerBase) {
+      if (!_gamer) return [];
+      final numbers = await GamerDanmaku.episodes(
+        media - _gamerBase,
+        wanted: wanted,
+      );
+      return [
+        for (final e in numbers.entries)
+          _Episode(
+            e.key,
+            DanmakuEpisode(episodeId: -e.value, episodeTitle: '第 ${e.key} 集'),
+          ),
+      ];
+    }
+    if (!_bili) return [];
     int season = -media;
     if (media > 0) {
       final meta = await _get('/pgc/review/user', 'media_id', media);
@@ -123,16 +168,41 @@ class TvDanmaku {
         episodes: [for (final ep in await _list(media)) ep.item],
       );
 
-  static Future<List<DanmakuEntry>> forEpisode(int media, int number) async {
-    if (number <= 0 || media == 0) return [];
-    final episodes = await _list(media);
+  static Future<List<DanmakuEntry>> forEpisode(int bgm, int number) async {
+    if (number <= 0 || bgm <= 0 || !enabled) return [];
+    final matches = (await _catalog).where((s) => s.bgm == bgm);
+    if (matches.length != 1) return [];
+    final item = matches.first;
+    final sources = [
+      if (_bili && item.media > 0) item.media,
+      if (_gamer && item.gamer > 0) _gamerBase + item.gamer,
+    ];
+    Object? failure;
+    for (final media in sources) {
+      try {
+        final items = await _fetch(
+          media,
+          number,
+        ).timeout(const Duration(seconds: 10));
+        if (items.isNotEmpty) return items;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    if (failure != null) throw failure;
+    return [];
+  }
+
+  static Future<List<DanmakuEntry>> _fetch(int media, int number) async {
+    final episodes = await _list(media, wanted: number);
     final match = episodes.where((e) => e.number == number);
     if (match.length != 1) return [];
     return comments(match.first.item.episodeId);
   }
 
   static Future<List<DanmakuEntry>> comments(int cid) async {
-    if (cid <= 0) return [];
+    if (cid < 0 && _gamer) return GamerDanmaku.comments(-cid);
+    if (cid <= 0 || !_bili) return [];
     final response = await DioFactory.apiDio.get<List<int>>(
       'https://comment.bilibili.com/$cid.xml',
       options: Options(responseType: ResponseType.bytes),
@@ -150,8 +220,15 @@ String _normalize(String name) =>
     name.toLowerCase().replaceAll(RegExp(r'[\s·・：:!！?？,，。\-]+'), '');
 
 class _Series {
-  const _Series(this.bgm, this.media, this.year, this.title, this.aliases);
-  final int bgm, media;
+  const _Series(
+    this.bgm,
+    this.media,
+    this.gamer,
+    this.year,
+    this.title,
+    this.aliases,
+  );
+  final int bgm, media, gamer;
   final String year, title;
   final List<String> aliases;
 }
@@ -163,7 +240,8 @@ List<_Series> _readCatalog(String data) => [
       row[1],
       row[2],
       row[3],
-      row.skip(3).cast<String>().map(_normalize).toList(),
+      row[4],
+      row.skip(4).cast<String>().map(_normalize).toList(),
     ),
 ];
 

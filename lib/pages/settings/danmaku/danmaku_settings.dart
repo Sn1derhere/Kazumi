@@ -172,11 +172,11 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
                 },
                 title: Text('BiliBili'),
                 description: DanmakuApi.useTvSource
-                    ? const Text('电视版通过 bangumi-data 目录匹配公开弹幕。播放时按 ↓ 打开弹幕或手动选源。')
+                    ? const Text('自动匹配时优先使用 B 站。播放时按 ↓ 再按确认开关弹幕。')
                     : null,
                 initialValue: danmakuBiliBiliSource,
               ),
-              if (!DanmakuApi.useTvSource) SettingsTile.switchTile(
+              SettingsTile.switchTile(
                 leading: Icons.sports_esports_rounded,
                 onToggle: (value) async {
                   danmakuGamerSource = value ?? !danmakuGamerSource;
@@ -184,7 +184,10 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
                       SettingsKeys.danmakuGamerSource, danmakuGamerSource);
                   setState(() {});
                 },
-                title: Text('Gamer'),
+                title: Text(DanmakuApi.useTvSource ? '巴哈姆特动画疯' : 'Gamer'),
+                description: DanmakuApi.useTvSource
+                    ? const Text('B 站没有弹幕或请求失败时自动尝试。关闭 B 站可只用动画疯。连按 ↓ ↓ 进入「弹幕选源」。')
+                    : null,
                 initialValue: danmakuGamerSource,
               ),
               if (!DanmakuApi.useTvSource) SettingsTile.switchTile(

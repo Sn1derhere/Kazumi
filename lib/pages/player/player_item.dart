@@ -635,8 +635,8 @@ class _PlayerItemState extends State<PlayerItem>
       unawaited(_updateAndroidPIPActions(force: true));
       return;
     }
-    if (DanmakuApi.useTvSource && !_danmakuBiliBiliSource) {
-      KazumiDialog.showToast(message: '请先在「我的 → 弹幕设置」开启 BiliBili 来源');
+    if (DanmakuApi.useTvSource && !DanmakuApi.tvSourceEnabled) {
+      KazumiDialog.showToast(message: '请先在「我的 → 弹幕设置」开启至少一个来源');
       return;
     }
     if (playerController.danmaku.danDanmakus.isEmpty) {
@@ -649,7 +649,7 @@ class _PlayerItemState extends State<PlayerItem>
         KazumiDialog.showToast(message: '正在加载弹幕');
         return;
       }
-      KazumiDialog.showToast(message: '正在匹配 BiliBili 弹幕');
+      KazumiDialog.showToast(message: '正在自动匹配弹幕');
       final loaded = await videoPageController.enableTvDanmaku(playerController);
       if (!mounted || loaded == null) return;
       if (!loaded) {
@@ -1277,8 +1277,8 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   void showDanmakuSwitch() {
-    if (DanmakuApi.useTvSource && !_danmakuBiliBiliSource) {
-      KazumiDialog.showToast(message: '请先在「我的 → 弹幕设置」开启 BiliBili 来源');
+    if (DanmakuApi.useTvSource && !DanmakuApi.tvSourceEnabled) {
+      KazumiDialog.showToast(message: '请先在「我的 → 弹幕设置」开启至少一个来源');
       return;
     }
     unawaited(showDanmakuSourceSheet(

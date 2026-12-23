@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#9EF7D1"
-        android:pathData="M32,33H76Q83,33 83,40V65Q83,72 76,72H32Q25,72 25,65V40Q25,33 32,33Z M44,75H64Q66,75 66,77Q66,79 64,79H44Q42,79 42,77Q42,75 44,75Z"/>
-    <path android:fillColor="#101D22" android:pathData="M48,41L66,52.5L48,64Z"/>
-</vector>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/tv_mascot"
+    android:inset="16.66%" />

@@ -14,12 +14,13 @@ rows = []
 for item in items:
     ids = {s['site']: str(s['id']) for s in item['sites'] if s.get('id')}
     media = ids.get('bilibili', '')
-    if not media.isdigit():
+    gamer = ids.get('gamer', '')
+    if not media.isdigit() and not gamer.isdigit():
         continue
     titles = item.get('titleTranslate') or {}
     aliases = [*titles.get('zh-Hans', []), item['title'],
                *titles.get('zh-Hant', []), *titles.get('en', [])]
-    rows.append([int(ids.get('bangumi') or 0), int(media),
+    rows.append([int(ids.get('bangumi') or 0), int(media or 0), int(gamer or 0),
                  (item.get('begin') or '')[:4], *dict.fromkeys(aliases)])
 if not rows:
     raise ValueError("No series found")

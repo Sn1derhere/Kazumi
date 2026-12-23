@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// Keep Material's directional traversal and ActivateIntent, including inside
-/// dialogs. Draw the same high-contrast outline above every route.
+/// dialogs. Track focus above every route, including player overlays.
 class TvNavigation extends StatefulWidget {
   const TvNavigation({super.key, required this.child});
 
@@ -71,7 +71,8 @@ class _TvNavigationState extends State<TvNavigation> {
     }
     final target = focus?.context;
     if (focus == null || target == null) return KeyEventResult.ignored;
-    final editor = target is StatefulElement && target.state is EditableTextState
+    final editor =
+        target is StatefulElement && target.state is EditableTextState
         ? target.state as EditableTextState
         : target.findAncestorStateOfType<EditableTextState>();
     final field = editor?.widget;
@@ -80,14 +81,17 @@ class _TvNavigationState extends State<TvNavigation> {
         !field.controller.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    if (key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.gameButtonA) {
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.gameButtonA) {
       // Dismissing the soft keyboard with Back can leave the field focused.
       if (event is KeyDownEvent) editor?.requestKeyboard();
       return KeyEventResult.handled;
     }
     // Leave left/right to the caret, and up/down to the IME while composing.
     final moved = focus.focusInDirection(
-      key == LogicalKeyboardKey.arrowUp ? TraversalDirection.up : TraversalDirection.down,
+      key == LogicalKeyboardKey.arrowUp
+          ? TraversalDirection.up
+          : TraversalDirection.down,
     );
     return moved ? KeyEventResult.handled : KeyEventResult.ignored;
   }
@@ -119,7 +123,9 @@ class _TvNavigationState extends State<TvNavigation> {
       box.getTransformTo(root),
       Offset.zero & box.size,
     );
-    final visible = rect.inflate(5).intersect((Offset.zero & root.size).deflate(1));
+    final visible = rect
+        .inflate(3)
+        .intersect((Offset.zero & root.size).deflate(2));
     _bounds.value = visible.isFinite && !visible.isEmpty ? visible : null;
   }
 
@@ -135,24 +141,53 @@ class _TvNavigationState extends State<TvNavigation> {
             : Positioned.fromRect(
                 rect: rect,
                 child: IgnorePointer(
-                  // A zero-blur outer BoxShadow can fill the entire button on
-                  // Android. Two hollow borders keep the label untouched.
-                  child: Container(
+                  child: CustomPaint(
                     key: const ValueKey('tv-focus-ring'),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: const Color(0xFF061318), width: 2),
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: const Color(0xFF55FFDC), width: 3),
-                      ),
-                    ),
+                    painter: const _FocusHighlight(),
                   ),
                 ),
               ),
       ),
     ],
   );
+}
+
+/// A circular highlight for icons, a capsule for short buttons and softer
+/// corners for cards. Keep the glow outside so text and artwork stay clear.
+class _FocusHighlight extends CustomPainter {
+  const _FocusHighlight();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.shortestSide < 4) return;
+    final bounds = (Offset.zero & size).deflate(1.2);
+    final compact = size.height <= 64 && size.width < 3 * size.height;
+    final shape = RRect.fromRectAndRadius(
+      bounds,
+      Radius.circular(compact ? bounds.shortestSide / 2 : 16),
+    );
+    final stroke = Paint()..style = PaintingStyle.stroke;
+    canvas.drawRRect(
+      shape,
+      stroke
+        ..color = const Color(0x8809224B)
+        ..strokeWidth = 4
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    canvas.drawRRect(
+      shape,
+      stroke
+        ..maskFilter = null
+        ..strokeWidth = 2.4
+        ..color = Colors.white
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF79E4FF), Color(0xFF81BBFF), Color(0xFFC0ADFF)],
+        ).createShader(bounds),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FocusHighlight oldDelegate) => false;
 }

@@ -62,6 +62,40 @@ void main() {
         onRequest: (request, next) {
           urls.add(request.uri);
           final Object data = switch (request.uri.path) {
+            '/acgDetail.php' => utf8.encode(
+              '<div class="seasonACG"><a href="//ani.gamer.com.tw/animeVideo.php?sn=35241">1</a><a href="//ani.gamer.com.tw/animeVideo.php?sn=9">更多</a></div>',
+            ),
+            '/anime/v1/video.php' => {
+              'data': {
+                'anime': {
+                  'acgSn': 127137,
+                  'episodeIndex': 0,
+                  'episodes': {
+                    '0': [
+                      {'episode': 1, 'videoSn': 35241},
+                      {'episode': 17, 'videoSn': 35999},
+                    ],
+                    '3': [
+                      {'episode': 17, 'videoSn': 42},
+                    ],
+                  },
+                },
+              },
+            },
+            '/anime/v1/danmu.php' => {
+              'data': {
+                'danmu': [
+                  {
+                    'time': 35,
+                    'text': '测试弹幕',
+                    'position': 1,
+                    'color': '#112233',
+                  },
+                  {'time': -1, 'text': 'bad'},
+                  {'time': 10, 'text': ' '},
+                ],
+              },
+            },
             '/pgc/review/user' => {
               'code': 0,
               'result': {
@@ -108,7 +142,7 @@ void main() {
     'TV without credentials matches the exact Bangumi ID and skips trailers',
     () async {
       final id = await DanmakuApi.getDanDanBangumiIDByBgmBangumiID(400602);
-      expect(id, 21087073);
+      expect(id, 400602);
       bytes = ZLibEncoder(raw: true).convert(xml);
       final entries = await DanmakuApi.getDanDanmaku(id, 8);
       expect(urls.first.queryParameters['media_id'], '21087073');
@@ -146,10 +180,57 @@ void main() {
     () async {
       expect(await DanmakuApi.getDanDanBangumiIDByBgmBangumiID(987654321), 0);
       expect(urls, isEmpty);
-      expect(await DanmakuApi.getDanDanmaku(21087073, 2), isEmpty);
+      expect(await DanmakuApi.getDanDanmaku(400602, 2), isEmpty);
       expect(urls.any((u) => u.path.endsWith('.xml')), isFalse);
+      expect(urls.any((u) => u.path.endsWith('/danmu.php')), isFalse);
     },
   );
+  test(
+    'Empty or broken Bili response falls back to the same Gamer episode',
+    () async {
+      for (final body in ['<i/>', '<html>error</html>']) {
+        bytes = utf8.encode(body);
+        final item = (await DanmakuApi.getDanDanmaku(400602, 1)).single;
+        expect(item.source, contains('Gamer'));
+        expect(item.type, 5);
+        expect(item.color.toARGB32(), 0xff112233);
+        expect(item.time, 3.5);
+        expect(urls.last.queryParameters['videoSn'], '35241');
+      }
+      final later = await DanmakuApi.getDanDanmaku(400602, 17);
+      expect(later.single.source, contains('Gamer'));
+      expect(urls.last.queryParameters['videoSn'], '35999');
+    },
+  );
+  test('Source switches limit both automatic and manual requests', () async {
+    addTearDown(() async {
+      await GStorage.putSetting(SettingsKeys.danmakuBiliBiliSource, true);
+      await GStorage.putSetting(SettingsKeys.danmakuGamerSource, true);
+    });
+    await GStorage.putSetting(SettingsKeys.danmakuBiliBiliSource, false);
+    expect(await DanmakuApi.getDanDanBangumiIDByBgmBangumiID(321885), 321885);
+    expect(
+      (await DanmakuApi.getDanDanmaku(321885, 1)).single.source,
+      contains('Gamer'),
+    );
+    expect(urls.first.queryParameters['s'], '110764');
+    final result = (await DanmakuApi.searchAnimes(
+      'Frieren',
+    )).animes.firstWhere((a) => a.typeDescription.contains('127137'));
+    final ep = (await DanmakuApi.getDanDanEpisodesByDanDanBangumiID(
+      result.animeId,
+    )).episodes.first;
+    expect(
+      (await DanmakuApi.getDanDanmakuByEpisodeID(ep.episodeId)).single.source,
+      contains('Gamer'),
+    );
+    expect(urls.every((u) => u.host.endsWith('.gamer.com.tw')), isTrue);
+    expect((await DanmakuApi.searchAnimes('ss46089')).animes, isEmpty);
+    await GStorage.putSetting(SettingsKeys.danmakuGamerSource, false);
+    urls.clear();
+    expect(await DanmakuApi.getDanDanmaku(400602, 1), isEmpty);
+    expect(urls, isEmpty);
+  });
   test('Handles gzip and wrapped deflate, rejects error pages', () async {
     for (final packed in [gzip.encode(xml), zlib.encode(xml)]) {
       bytes = packed;

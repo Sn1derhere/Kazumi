@@ -546,7 +546,7 @@ abstract class _VideoPageController with Store implements Disposable {
   ) async {
     if (DanmakuApi.useTvSource &&
         (!GStorage.getSetting(SettingsKeys.danmakuEnabledByDefault) ||
-         !GStorage.getSetting(SettingsKeys.danmakuBiliBiliSource))) {
+         !DanmakuApi.tvSourceEnabled)) {
       playerController.danmaku.finishDanmakuLoad(disableDanmaku: true);
       return;
     }
@@ -578,11 +578,15 @@ abstract class _VideoPageController with Store implements Disposable {
             result,
             enableDanmaku: enableDanmaku,
           );
+          if (DanmakuApi.useTvSource && enableDanmaku &&
+              result.danmakus.first.source.contains('Gamer')) {
+            KazumiDialog.showToast(message: '已匹配动画疯弹幕');
+          }
         } else {
           playerController.danmaku.applyUnavailableDanmakuLoad(result);
           if (DanmakuApi.useTvSource) {
             KazumiDialog.showToast(message: result.isFailed
-                ? 'BiliBili 弹幕请求失败，请检查网络或选择其他分集'
+                ? '弹幕请求失败，请检查网络或手动选源'
                 : '本集没有匹配到弹幕，可在快捷控制中选择「弹幕选源」');
           } else if (result.isFailed) {
             KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');

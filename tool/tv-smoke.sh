@@ -61,7 +61,7 @@ adb shell input keyevent KEYCODE_DPAD_LEFT
 sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER
 capture 9 home
-# Check the visible mint outline before sending OK. This avoids accidentally
+# Check the blue/lilac focus highlight before sending OK. This avoids
 # opening History if the home page finished loading between key presses.
 on_search_button() {
   python3 - <<'PY'
@@ -73,11 +73,13 @@ screen = subprocess.check_output(["adb", "exec-out", "screencap"])
 width, height, fmt = struct.unpack_from("<III", screen)
 assert (width, height) == (1280, 720) and fmt in (1, 2)
 pixels = screen[-width * height * 4:]
-ring = bytes.fromhex("55ffdc")
-count = sum(pixels[i:i+3] == ring for y in range(65, 173)
+def highlight(i):
+    r,g,b = pixels[i:i+3]
+    return b >= 251 and 118 <= r <= 195 and 170 <= g <= 231
+count = sum(highlight(i) for y in range(65, 173)
             for i in range(y * width * 4, (y * width + 105) * 4, 4))
 print("Search button outline pixels:", count)
-sys.exit(0 if count > 180 else 1)
+sys.exit(0 if count > 150 else 1)
 PY
 }
 adb shell input keyevent KEYCODE_DPAD_LEFT

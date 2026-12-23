@@ -11,6 +11,7 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 
 class DanmakuApi {
+  static bool get tvSourceEnabled => TvDanmaku.enabled;
   static final bool useTvSource = isTvBuild &&
       (dandanCredentials['id']!.isEmpty || dandanCredentials['value']!.isEmpty);
   static final DanmakuClient _client = DanmakuClient.instance;

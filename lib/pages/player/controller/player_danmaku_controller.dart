@@ -175,6 +175,13 @@ abstract class _PlayerDanmakuController with Store {
         episode,
       );
 
+      if (DanmakuApi.useTvSource && cachedDanmakus != null) {
+        final bili = GStorage.getSetting(SettingsKeys.danmakuBiliBiliSource);
+        final gamer = GStorage.getSetting(SettingsKeys.danmakuGamerSource);
+        cachedDanmakus.removeWhere((item) =>
+            (!bili && item.source.contains('BiliBili')) ||
+            (!gamer && item.source.contains('Gamer')));
+      }
       if (cachedDanmakus != null && cachedDanmakus.isNotEmpty) {
         KazumiLogger().i(
             'PlayerController: loaded ${cachedDanmakus.length} cached danmakus');
@@ -274,8 +281,9 @@ abstract class _PlayerDanmakuController with Store {
     KazumiLogger().i('PlayerController: attempting to get danmaku $episodeID');
     danmakuLoading = true;
     try {
-      danDanmakus.clear();
       var res = await DanmakuApi.getDanDanmakuByEpisodeID(episodeID);
+      if (res.isEmpty && DanmakuApi.useTvSource) return false;
+      danDanmakus.clear();
       addDanmakus(res);
       return res.isNotEmpty;
     } catch (e) {

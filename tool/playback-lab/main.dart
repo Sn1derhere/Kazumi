@@ -69,9 +69,18 @@ Future<void> main() async {
                 ],
               },
             },
-            '/102.xml' => utf8.encode(
-              '<i>${List.generate(50, (i) => '<d p="${2 * i + 1},1,25,16777215,0,0,0,1">TV TEST ${i + 1}</d>').join()}</i>',
-            ),
+            '/102.xml' => utf8.encode('<i/>'),
+            '/acgDetail.php' => utf8.encode('<div class="seasonACG">'
+                '<a href="//ani.gamer.com.tw/animeVideo.php?sn=35242">2</a></div>'),
+            '/anime/v1/danmu.php' => {
+              'data': {
+                'danmu': [
+                  for (int i = 0; i < 50; i++)
+                    {'time': (2 * i + 1) * 10, 'text': 'TV TEST ${i+1}',
+                      'color': '#FFFFFF', 'position': 0},
+                ],
+              },
+            },
             '/101.xml' => utf8.encode(
               '<i><d p="1,1,25,16777215,0,0,0,1">TEST</d></i>',
             ),

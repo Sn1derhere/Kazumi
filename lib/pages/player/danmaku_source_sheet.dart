@@ -17,6 +17,7 @@ import 'package:kazumi/modules/danmaku/danmaku_episode_response.dart';
 import 'package:kazumi/modules/danmaku/danmaku_search_response.dart';
 import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
 import 'package:kazumi/request/apis/danmaku_api.dart';
+import 'package:kazumi/request/apis/tv_danmaku.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/tv.dart';
@@ -119,6 +120,26 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
   void initState() {
     super.initState();
     _recentKeywords = GStorage.getStringListSettingByName(_historyKey).toList();
+    if (DanmakuApi.useTvSource && widget.bangumiId > 0 &&
+        !RegExp(r'^(ss|md)\d+$', caseSensitive: false).hasMatch(widget.initialKeyword)) {
+      _loading = true;
+      unawaited(_showKnownSources());
+    }
+  }
+
+  Future<void> _showKnownSources() async {
+    try {
+      final result = await TvDanmaku.search('', bangumiId: widget.bangumiId);
+      if (!mounted) return;
+      if (result.animes.isNotEmpty) {
+        _step = _SourceStep.anime;
+        _animes = result.animes;
+      }
+    } catch (_) {
+      // Leave direct ss/md lookup available even if the catalogue failed.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -214,6 +235,11 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
       final hasDanmakus = await widget.danmakuController
           .getDanDanmakuByEpisodeID(episode.episodeId);
       if (!mounted) return;
+      if (!hasDanmakus && DanmakuApi.useTvSource) {
+        setState(() => _loading = false);
+        KazumiDialog.showToast(message: '本集暂无弹幕，请选择其他来源');
+        return;
+      }
       widget.danmakuController.setDanmakuEnabled(hasDanmakus);
       if (DanmakuApi.useTvSource && hasDanmakus) {
         unawaited(GStorage.putSetting(SettingsKeys.danmakuEnabledByDefault, true));
@@ -583,8 +609,8 @@ class _SheetHeader extends StatelessWidget {
   final VoidCallback onClose;
 
   String get title => switch (step) {
-        _SourceStep.search => DanmakuApi.useTvSource ? 'BiliBili 弹幕选源' : '选择弹幕源',
-        _SourceStep.anime => '选择番剧',
+        _SourceStep.search => '选择弹幕源',
+        _SourceStep.anime => DanmakuApi.useTvSource ? '选择弹幕源' : '选择番剧',
         _SourceStep.episode => '选择分集',
       };
 
